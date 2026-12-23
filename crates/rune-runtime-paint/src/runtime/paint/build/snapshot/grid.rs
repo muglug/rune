@@ -70,6 +70,7 @@ fn collect_grid_decorations(
         };
         meta.resize(decos.len(), (role, Some(d.decoration_style())));
     }
+    crate::text::split_ink_gaps(decos, Some(meta));
 }
 
 #[allow(clippy::too_many_arguments)]

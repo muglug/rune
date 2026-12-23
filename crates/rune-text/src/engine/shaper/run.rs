@@ -16,7 +16,7 @@ use crate::fonts::locale::{Language, Script};
 
 use super::super::analyze::Analysis;
 use super::super::ascii_table::{AsciiShapeTable, PUNCT_VIRTUAL_MASK, SegmentPlan};
-use super::super::shaped::ShapedParagraphBuilder;
+use super::super::shaped::{RUN_FLAG_INK_UNBROKEN, RUN_FLAG_IS_EMOJI, ShapedParagraphBuilder};
 use super::super::spans::{FlattenedSpans, SpanInput};
 use super::super::BidiLevel;
 use super::cache::{AsciiHotKeyRef, DataKey, InstanceKeyRef, LookupKey, PlanKeyRef, resolve_metrics_in};
@@ -107,6 +107,16 @@ impl LookupKey<ShapePlanKey> for ShapePlanKeyRef<'_> {
             features: self.features.iter().map(|f| (f.tag.to_bytes(), f.value)).collect(),
         }
     }
+}
+
+/// Whether `script` keeps an unbroken underline: Chinese, Japanese and Korean strokes reach the line
+/// so often that gaps would leave little of it (the scripts Firefox exempts under
+/// `text-decoration-skip-ink: auto`).
+fn runs_over_unbroken_underline(script: Script) -> bool {
+    matches!(
+        &script.to_bytes(),
+        b"Bopo" | b"Hanb" | b"Hang" | b"Hani" | b"Hans" | b"Hant" | b"Hira" | b"Hrkt" | b"Jamo" | b"Jpan" | b"Kana" | b"Kore"
+    )
 }
 
 pub(super) struct RunContext<'a, 'b, 'c, 'd> {
@@ -338,10 +348,12 @@ impl Shaper {
             self.last_ascii_table = Some((Arc::clone(table), ctx.style.font_size / upem));
         }
         let metrics_index = builder.intern_metrics(metrics);
+        let mut flags = if ctx.is_emoji { RUN_FLAG_IS_EMOJI } else { 0 };
+        if runs_over_unbroken_underline(ctx.script) { flags |= RUN_FLAG_INK_UNBROKEN; }
         emit_shaped_run(
             builder, ctx.text, ctx.byte_range.clone(), ctx.char_range.clone(),
             ctx.analysis.char_info(), ctx.flattened.char_style_indices, ctx.style,
-            ctx.run_style_idx, ctx.face_id, metrics_index, upem, ctx.bidi_level, ctx.is_emoji,
+            ctx.run_style_idx, ctx.face_id, metrics_index, upem, ctx.bidi_level, flags,
             gbuf.glyph_infos(), gbuf.glyph_positions(), coords, &mut self.char_bytes_scratch,
         );
         self.buffer = Some(gbuf.clear());
@@ -412,7 +424,7 @@ fn emit_platform_run(
             info.is_word_boundary(), false, true,
         ));
     }
-    let flags = if run_multi_span { super::super::shaped::RUN_FLAG_HAS_MULTI_SPAN } else { 0 };
+    let flags = RUN_FLAG_INK_UNBROKEN | if run_multi_span { super::super::shaped::RUN_FLAG_HAS_MULTI_SPAN } else { 0 };
     builder.run_style_indices.push(run_style_idx);
     builder.runs.push(super::super::shaped::ShapedRun {
         byte_start: byte_range.start as u32, byte_end: byte_range.end as u32,

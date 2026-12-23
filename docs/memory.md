@@ -72,6 +72,7 @@ Detailed per-subsystem invariants referenced from `AGENTS.md`. Verify the sectio
 - **Glyph backing & `rest()` cleanup:**
   - Keep `AtlasBacking::Gpu` and non-Apple `OutlineBacking::Gpu`, preserving GPU backing across scale/zoom via `release_masks_keeping_backing`.
   - On `rest()`, prune unreferenced `BlobCache` and `Masks::fonts` blobs, Linux `fontconfig::SYSTEM` (deferred if prewarming), Windows `IDWriteInMemoryFontFileLoader`, colour faces, and off-screen `TextQuads`/`GlyphCache`.
+- **Underline ink gaps (`layout/decorations/ink.rs`):** Glyph ink is measured once per glyph, size and line height, and gaps are kept per layout line, in two thread-local two-generation caches bounded at 2,048 glyphs and 256 lines a generation. A colour, hover or scroll change must not measure a glyph again (`a_repaint_measures_no_glyph_again`), and both caches drop on rest.
 
 ## GPU Backends
 

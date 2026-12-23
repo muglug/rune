@@ -57,7 +57,7 @@ impl UnderlineIndex {
         for (idx, d) in out.iter().enumerate() {
             #[cfg(any(test, feature = "test-helpers"))]
             count_link_ul_out_visit();
-            if d.is_line()
+            if d.is_underline()
                 && let (Some(cy), Some(cx)) = (deco_cell(d.rect[1]), deco_cell(d.rect[0]))
             {
                 this.push_cell(cy, cx, idx);
@@ -170,7 +170,7 @@ fn apply_bg_matches(
         return None;
     }
     let idx = out.len();
-    out.push(PaintedDeco { deco: Deco { rect, color: p.bg.unwrap_or(Color::TRANSPARENT), radius: 4.0 * s }, ring, ring_sides: None, corners: None, pattern: None, byte: bytes.0, start_byte: bytes.1, end_byte: bytes.2, line_index, kind: crate::text::PaintedDecoKind::SpanBackground });
+    out.push(PaintedDeco { deco: Deco { rect, color: p.bg.unwrap_or(Color::TRANSPARENT), radius: 4.0 * s }, ring, ring_sides: None, corners: None, pattern: None, byte: bytes.0, start_byte: bytes.1, end_byte: bytes.2, line_index, kind: crate::text::PaintedDecoKind::SpanBackground, ink_gaps: None, own_place: false });
     Some(idx)
 }
 
@@ -420,12 +420,14 @@ mod tests {
             end_byte: 0,
             line_index: 0,
             kind,
+            ink_gaps: None,
+            own_place: false,
         }
     }
 
     #[test]
     fn underline_index_inline_spill_interleaved_and_order() {
-        let line = crate::text::PaintedDecoKind::Line;
+        let line = crate::text::PaintedDecoKind::Underline;
         let bg = crate::text::PaintedDecoKind::SpanBackground;
         let empty = UnderlineIndex::build(&[]);
         assert_eq!(empty.find(&[], 0.0, 0.0, 10.0), None);

@@ -823,18 +823,19 @@ fn styled_decorations_custom_preserves_metrics_clamps_max_lines_and_clips_rows()
     // Custom color, thickness, offset, and max_lines clamping across 3 lines.
     let mut out = Vec::new();
     let ul = crate::TextDecoration::underline(0..14).color(red).thickness(2.0).offset(3.0);
-    ts.styled_decorations_custom(&custom, 2, &[ul], Color::WHITE, 1.0, [5.0, 10.0], f32::NEG_INFINITY..f32::INFINITY, &mut out);
+    ts.styled_decorations_custom(&custom, 14.0, 2, &[ul], Color::WHITE, 1.0, [5.0, 10.0], f32::NEG_INFINITY..f32::INFINITY, &mut out);
     assert_eq!(out.len(), 2, "max_lines=2 must clamp line 2");
     assert!(out.iter().all(|d| d.is_line() && d.color == red && (d.rect[3] - 2.0).abs() < 1e-3));
     assert_eq!(out[0].line_index, 0);
     assert_eq!(out[1].line_index, 1);
-    assert!((out[0].rect[0] - 5.0).abs() < 1e-3 && (out[0].rect[1] - 31.0).abs() < 1e-3);
-    assert!((out[1].rect[1] - 51.0).abs() < 1e-3);
+    assert!((out[0].rect[0] - 5.0).abs() < 1e-3 && (out[0].rect[1] - 29.0).abs() < 1e-3);
+    assert!((out[1].rect[1] - 49.0).abs() < 1e-3);
 
     // Line-1 overline lands at origin_y + line.top (not line 0), and rows band clips line 0 out.
     let mut ov = Vec::new();
     ts.styled_decorations_custom(
         &custom,
+        14.0,
         0,
         &[crate::TextDecoration::overline(0..9).color(blue)],
         Color::WHITE,
@@ -852,6 +853,7 @@ fn styled_decorations_custom_preserves_metrics_clamps_max_lines_and_clips_rows()
     let mut skipped = Vec::new();
     ts.styled_decorations_custom(
         &custom,
+        14.0,
         0,
         &[
             crate::TextDecoration::underline(2..2).color(red),

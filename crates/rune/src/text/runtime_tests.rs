@@ -362,7 +362,7 @@ fn underlines(words: &[&str]) -> Vec<(f32, f32)> {
 /// meets the next one's at the space, with no gap where an element's width rounds up (t942).
 #[test]
 fn underlined_words_in_a_row_meet_without_gaps() {
-    let lines = underlines(&["Watch ", "Kaizen ", "× ", "OpenCode ", "(4:12, ", "1080p60) ", "→"]);
+    let lines = underlines(&["Watch ", "Kaizen ", "× ", "OurCode ", "4:12 ", "1080i60 ", "→"]);
     assert_eq!(lines.len(), 7, "{lines:?}");
     for w in lines.windows(2) {
         assert_eq!(w[0].1, w[1].0, "each line meets the next: {lines:?}");
@@ -522,7 +522,7 @@ fn multi_paragraph_reveal_remaps_pill_icon_start_and_wrapped_link_decos() {
     fn link_view(src: &String, _: &mut Cx<String>) -> El {
         let mut t = text(src.clone()).key("lnk").w(150.0).wrap().selectable(true).reveal(0.30);
         if let Some(i) = src.find("alpha") {
-            let paint = LinkPaint { color: None, bg: Some(HOVER_BG), underline: Some(HOVER_UL), ring: None };
+            let paint = LinkPaint::new().bg(HOVER_BG).underline(HOVER_UL);
             t = t.link(Link::new(i..src.len(), "wrapped").hover(paint)).on_link(|_: &mut String, _, _| {});
         }
         col().w(180.0).child(t)

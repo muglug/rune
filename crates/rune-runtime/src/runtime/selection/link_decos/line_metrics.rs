@@ -1,41 +1,6 @@
-//! Per-line glyph-run metrics that size a link's background and underline rows.
+//! Per-line glyph-run metrics that size a link's background.
 
 use super::*;
-
-#[doc(hidden)] pub fn collect_shifted_baselines(line: &crate::text::LineView<'_>, line_base: f32) -> Vec<(f32, f32, f32)> {
-    let mut out = Vec::new();
-    for item in line.items() {
-        let crate::text::PositionedItem::GlyphRun(gr) = item else { continue };
-        if crate::text::is_hidden_size(gr.run().font_size()) { continue; }
-        let base = gr.baseline();
-        if base != line_base && gr.advance() > 0.0 {
-            out.push((gr.offset(), gr.offset() + gr.advance(), base));
-        }
-    }
-    out
-}
-
-#[doc(hidden)] pub fn dominant_baseline(shifted: &[(f32, f32, f32)], line_base: f32, bx0: f32, bx1: f32) -> f32 {
-    if shifted.is_empty() || bx1 <= bx0 {
-        return line_base;
-    }
-    let mut total_shifted = 0.0f32;
-    let mut best: Option<(f32, f32)> = None;
-    for &(rx0, rx1, base) in shifted {
-        let ov = rx1.min(bx1) - rx0.max(bx0);
-        if ov > 0.0 {
-            total_shifted += ov;
-            if best.is_none_or(|(prev, _)| ov > prev) {
-                best = Some((ov, base));
-            }
-        }
-    }
-    let unshifted = (bx1 - bx0 - total_shifted).max(0.0);
-    match best {
-        Some((ov, base)) if ov > unshifted => base,
-        _ => line_base,
-    }
-}
 
 #[doc(hidden)] pub fn scan_line_metrics(line: &crate::text::LineView<'_>, a: u32, b: u32, bx: (f32, f32)) -> Option<(f32, f32)> {
     let line_base = line.metrics().baseline;

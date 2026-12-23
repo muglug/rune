@@ -5,7 +5,7 @@ use super::*;
 use crate::color::Color;
 use crate::el::{col, rich, text, text_input};
 use crate::render::cpu_boot::{self, Scene, Target};
-use crate::{Direction, Env, Ime, Link, LinkPaint, Span, TextCase, TextEdit, TextStyle};
+use crate::{Direction, Env, Ime, Link, LinkPaint, Span, TextCase, TextDecoration, TextEdit, TextStyle};
 
 const DU_C: Color = Color { r: 0.22, g: 0.45, b: 0.95, a: 1.0 };
 const DS_C: Color = Color { r: 0.92, g: 0.22, b: 0.22, a: 1.0 };
@@ -263,7 +263,7 @@ fn text_input_double_decorations_shift_across_ime_and_clear_when_secure() {
 }
 
 #[test]
-fn hovered_link_underline_does_not_recolor_half_of_double_underline() {
+fn hovered_link_underline_recolours_both_strokes_of_a_double_underline() {
     fn view(_: &(), _: &mut Cx<()>) -> El {
         col().padding(8.0).child(
             text("TOTAL")
@@ -282,7 +282,37 @@ fn hovered_link_underline_does_not_recolor_half_of_double_underline() {
     // Hover the middle of "TOTAL" (above the baseline, inside the glyph box).
     rt.pointer_move(before[0][0] + before[0][2] * 0.5, before[0][1] - 6.0);
     rt.frame(0.0);
-    // Hover underline activates while both parallel strokes of the double underline retain DU_C.
-    assert_eq!(rects_of_color(&rt, HOVER_C).len(), 1);
-    assert_eq!(rects_of_color(&rt, DU_C).len(), 2);
+    // Hover changes the resting line's colour and nothing else, never half of it.
+    assert_eq!(rects_of_color(&rt, HOVER_C), before);
+    assert!(rects_of_color(&rt, DU_C).is_empty());
+}
+
+#[test]
+fn hovering_an_underlined_link_changes_its_colour_and_nothing_else() {
+    fn view(styled: &bool, _: &mut Cx<bool>) -> El {
+        let link = Link::new(0..11, "https://example.com");
+        let el = if *styled {
+            text("jumpy pages")
+                .text_decoration(TextDecoration::underline(0..11).color(DU_C).offset(2.0).thickness(1.0))
+                .link(link.hover(LinkPaint::new().underline(HOVER_C).underline_offset(2.0).underline_thickness(1.0)))
+        } else {
+            rich("jumpy pages", vec![Span::new(0, 11).underline(DU_C)]).link(link.hover(LinkPaint::new().underline(HOVER_C)))
+        };
+        col().padding(8.0).child(el.font(TextStyle::new(18.0, 400.0).lh(28.0)).color(Color::WHITE))
+    }
+    for styled in [false, true] {
+        for scale in [1.0, 1.5, 2.0] {
+            let mut rt = Runtime::new(styled, view, (200.0, 60.0), Env::new(true, scale));
+            rt.frame(0.0);
+            let resting = rects_of_color(&rt, DU_C);
+            assert!(resting.len() > 1, "the line breaks around its descenders: {resting:?}");
+            let others = rt.instances.len() - resting.len();
+
+            rt.pointer_move(30.0, 20.0);
+            rt.frame(0.0);
+            assert_eq!(rects_of_color(&rt, HOVER_C), resting, "styled {styled} at {scale}");
+            assert!(rects_of_color(&rt, DU_C).is_empty());
+            assert_eq!(rt.instances.len() - resting.len(), others);
+        }
+    }
 }

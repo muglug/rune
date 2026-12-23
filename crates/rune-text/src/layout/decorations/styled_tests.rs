@@ -99,7 +99,7 @@ fn styled_decorations_emit_single_quad_patterns_double_pairs_and_custom_metrics(
         }
     }
 
-    // Custom thickness and positive-downward CSS text-underline-offset.
+    // Custom thickness, and an offset from the baseline as CSS text-underline-offset.
     let mut shifted = Vec::new();
     ts.styled_decorations(
         &layout,
@@ -112,7 +112,9 @@ fn styled_decorations_emit_single_quad_patterns_double_pairs_and_custom_metrics(
     );
     assert_eq!(shifted.len(), 1);
     assert!((shifted[0].rect[3] - 6.0).abs() < 1e-3, "3pt at 2x = 6px, got {}", shifted[0].rect[3]);
-    assert!((shifted[0].rect[1] - (solid[0].rect[1] + 8.0)).abs() <= 1.0, "4pt down at 2x = +8px");
+    let baseline = (origin[1] + layout.get(0).unwrap().metrics().baseline).round();
+    assert_eq!(shifted[0].rect[1], baseline + 8.0, "the offset is from the baseline: 4pt at 2x");
+    assert_eq!(solid[0].rect[1], baseline + 2.0);
 
     // Empty, inverted, and zero-alpha decorations are skipped.
     let mut skipped = Vec::new();
@@ -424,12 +426,12 @@ fn overline_lift_has_zero_rounding_drift_across_styles_and_fractional_scales() {
     // verifies lift = (quad_h - stroke_h).max(0.0) has zero geom_h-vs-h rounding drift.
     let emit_box = |st: DecorationStyle, rm: RunMetrics, scale: f32| -> Vec<PaintedDeco> {
         let mut out = Vec::new();
-        emit_styled_box(&TextDecoration::overline(0..4).style(st).color(RED), rm, 0.0, 40.0, RED, scale, 0.0, 3, (0, 4), 0, &mut out);
+        emit_styled_box(&TextDecoration::overline(0..4).style(st).color(RED), rm, None, 0.0, 40.0, RED, scale, 0.0, 3, (0, 4), 0, &mut out);
         out
     };
 
     // geom_h = 1.45 > h = 1.0 at scale = 1.333:
-    let rm_hi_dot = RunMetrics { baseline: 20.6, ascent: 10.0, underline_offset: -2.0, underline_size: 1.45, strike_offset: 5.0, strike_size: 1.45 };
+    let rm_hi_dot = RunMetrics { baseline: 20.6, ascent: 10.0, underline_size: 1.45, strike_offset: 5.0, strike_size: 1.45 };
     assert_eq!(emit_box(DecorationStyle::Solid, rm_hi_dot, 1.333)[0].rect[1], 11.0);
     assert_eq!(emit_box(DecorationStyle::Dotted, rm_hi_dot, 1.333)[0].rect[1], 11.0);
     assert_eq!(emit_box(DecorationStyle::Dashed, rm_hi_dot, 1.333)[0].rect[1], 11.0);
@@ -444,7 +446,7 @@ fn overline_lift_has_zero_rounding_drift_across_styles_and_fractional_scales() {
 
     // Wavy with geom_h = 1.55 < h = 2.0 at scale = 1.5: lift = 2 * 1.55 = 3.10 -> (10.5 - 3.10).round() == 7.0
     // (a buggy quad_h - h = 2.65 lift would drift to 8.0).
-    let rm_lo_wavy = RunMetrics { baseline: 20.5, ascent: 10.0, underline_offset: -2.0, underline_size: 1.55, strike_offset: 5.0, strike_size: 1.55 };
+    let rm_lo_wavy = RunMetrics { baseline: 20.5, ascent: 10.0, underline_size: 1.55, strike_offset: 5.0, strike_size: 1.55 };
     assert_eq!(emit_box(DecorationStyle::Wavy, rm_lo_wavy, 1.5)[0].rect[1], 7.0);
 }
 
@@ -485,6 +487,8 @@ fn styled_scratch_reuses_capacity_and_matches_cold_parity() {
                     end_byte,
                     line_index,
                     kind,
+                    ink_gaps: _,
+                    own_place: _,
                 } = d;
                 let Deco { rect, color, radius } = *deco;
                 FullSnap {
@@ -630,13 +634,13 @@ fn styled_scratch_reuses_capacity_and_matches_cold_parity() {
 
     out.clear();
     run_thread_rest_hooks();
-    ts.styled_decorations_custom(&small_custom, 0, &small_c_decos, Color::WHITE, 2.0, [4.0, 6.0], f32::NEG_INFINITY..f32::INFINITY, &mut out);
+    ts.styled_decorations_custom(&small_custom, 28.0, 0, &small_c_decos, Color::WHITE, 2.0, [4.0, 6.0], f32::NEG_INFINITY..f32::INFINITY, &mut out);
     let base_custom = snap(&out);
     assert!(!base_custom.is_empty());
 
     out.clear();
     run_thread_rest_hooks();
-    ts.styled_decorations_custom(&small_custom, 2, &small_c_decos, Color::WHITE, 2.0, [4.0, 6.0], 20.0..90.0, &mut out);
+    ts.styled_decorations_custom(&small_custom, 28.0, 2, &small_c_decos, Color::WHITE, 2.0, [4.0, 6.0], 20.0..90.0, &mut out);
     let base_custom_clip = snap(&out);
     assert!(!base_custom_clip.is_empty());
 
@@ -671,7 +675,7 @@ fn styled_scratch_reuses_capacity_and_matches_cold_parity() {
     assert_eq!(after_single.intervals_len, 0);
 
     out.clear();
-    ts.styled_decorations_custom(&big_custom, 0, &big_c_decos, Color::WHITE, 1.5, [0.0, 0.0], f32::NEG_INFINITY..f32::INFINITY, &mut out);
+    ts.styled_decorations_custom(&big_custom, 28.0, 0, &big_c_decos, Color::WHITE, 1.5, [0.0, 0.0], f32::NEG_INFINITY..f32::INFINITY, &mut out);
     let after_big_custom = scratch::pooled_stats().expect("pool retained after custom call");
     assert_eq!(after_big_custom.custom_boxes_len, 0);
     assert!(after_big_custom.custom_boxes_cap >= 20);
@@ -687,10 +691,10 @@ fn styled_scratch_reuses_capacity_and_matches_cold_parity() {
         ts.styled_decorations_in_lines(&small_layout, 1..3, &small_spans, &small_decos, Color::WHITE, 1.0, [2.0, 3.0], &mut out);
         assert_eq!(snap(&out), base_slice);
         out.clear();
-        ts.styled_decorations_custom(&small_custom, 0, &small_c_decos, Color::WHITE, 2.0, [4.0, 6.0], f32::NEG_INFINITY..f32::INFINITY, &mut out);
+        ts.styled_decorations_custom(&small_custom, 28.0, 0, &small_c_decos, Color::WHITE, 2.0, [4.0, 6.0], f32::NEG_INFINITY..f32::INFINITY, &mut out);
         assert_eq!(snap(&out), base_custom);
         out.clear();
-        ts.styled_decorations_custom(&small_custom, 2, &small_c_decos, Color::WHITE, 2.0, [4.0, 6.0], 20.0..90.0, &mut out);
+        ts.styled_decorations_custom(&small_custom, 28.0, 2, &small_c_decos, Color::WHITE, 2.0, [4.0, 6.0], 20.0..90.0, &mut out);
         assert_eq!(snap(&out), base_custom_clip);
 
         let st = scratch::pooled_stats().expect("pool retained across steady interleaved calls");
@@ -720,7 +724,7 @@ fn styled_scratch_caps_line_cache_and_buffers_and_isolates_reentrancy() {
         metrics: RunMetrics {
             baseline: 12.0,
             ascent: 10.0,
-            underline_offset: -2.0,
+           
             underline_size: 1.0,
             strike_offset: 4.0,
             strike_size: 1.0,
@@ -897,7 +901,7 @@ fn styled_scratch_panic_clears_caps_and_returns_slot() {
             let rm = RunMetrics {
                 baseline: 12.0,
                 ascent: 10.0,
-                underline_offset: -2.0,
+               
                 underline_size: 1.0,
                 strike_offset: 4.0,
                 strike_size: 1.0,

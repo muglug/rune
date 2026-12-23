@@ -160,6 +160,9 @@ pub enum L1Class {
 /// Flags carried on [`ShapedRun`].
 pub const RUN_FLAG_HAS_MULTI_SPAN: u16 = 1 << 0;
 pub const RUN_FLAG_IS_EMOJI: u16 = 1 << 1;
+/// Underlines pass under this run unbroken: its script is Chinese, Japanese or Korean, or its
+/// glyphs are the platform's and have no outlines to measure.
+pub const RUN_FLAG_INK_UNBROKEN: u16 = 1 << 2;
 
 /// Compact `56 B` shaped text run carrying `span_id`, `mono_shift_px`, `synth_bold`, and `face_id`
 /// directly on the run (no `Ink(u32)` smuggling).

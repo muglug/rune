@@ -149,6 +149,22 @@ pub struct ShapedLine {
     pub baseline_y: f32,
 }
 
+impl ShapedLine {
+    /// The em size, in device pixels, that most of the line's bytes were shaped at: that of the
+    /// first glyph on a tie, `0.0` with no glyphs.
+    pub fn em_px(&self) -> f32 {
+        let first = self.glyphs.first().map_or(0.0, |g| g.em_size);
+        if self.glyphs.iter().all(|g| g.em_size == first) {
+            return first;
+        }
+        let share = |em: f32| self.glyphs.iter().filter(|g| g.em_size == em).count();
+        self.glyphs.iter().fold((first, 0), |best, g| {
+            let n = share(g.em_size);
+            if n > best.1 { (g.em_size, n) } else { best }
+        }).0
+    }
+}
+
 /// Tightly packed `R8Unorm` glyph coverage mask (1 byte per pixel, row-major, top-to-bottom),
 /// ready to upload directly into Rune's `Atlas` for `CompactGlyphInstance` rendering.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
