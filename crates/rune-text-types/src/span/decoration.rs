@@ -61,7 +61,7 @@ pub struct TextDecoration {
     color: Option<Color>,
     thickness: Option<FinitePt>,
     offset: Option<FinitePt>,
-    through_ink: bool,
+    skip_ink: Option<bool>,
 }
 
 impl TextDecoration {
@@ -77,7 +77,7 @@ impl TextDecoration {
             color: None,
             thickness: None,
             offset: None,
-            through_ink: false,
+            skip_ink: None,
         }
     }
 
@@ -156,10 +156,12 @@ impl TextDecoration {
     }
 
     /// Whether an underline or overline breaks around glyph ink that crosses it, such as the tail
-    /// of a `g` (CSS `text-decoration-skip-ink`; on by default, as in CSS). Chinese, Japanese and
-    /// Korean text always keeps an unbroken line, and a strikethrough never breaks.
+    /// of a `g` (CSS `text-decoration-skip-ink`). On by default, except for a
+    /// [`Wavy`](DecorationStyle::Wavy) line, which usually marks a problem in the text and stays
+    /// whole as spelling marks do. Chinese, Japanese and Korean text always keeps an unbroken line,
+    /// and a strikethrough never breaks.
     pub fn skip_ink(mut self, skip: bool) -> Self {
-        self.through_ink = !skip;
+        self.skip_ink = Some(skip);
         self
     }
 
@@ -197,7 +199,7 @@ impl TextDecoration {
 
     /// Whether this decoration breaks around glyph ink ([`Self::skip_ink`]).
     pub fn decoration_skip_ink(&self) -> bool {
-        !self.through_ink && self.line != DecorationLine::Strikethrough
+        self.line != DecorationLine::Strikethrough && self.skip_ink.unwrap_or(self.style != DecorationStyle::Wavy)
     }
 
     /// Optional vertical offset override in logical points (positive downward): from the baseline

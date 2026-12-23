@@ -87,7 +87,7 @@ fn five_style_extra_decorations() -> [TextDecoration; 6] {
 
 #[test]
 fn code_editor_and_code_view_emit_all_five_decoration_styles() {
-    const SRC: &str = "wave dotted dashed double solid";
+    const SRC: &str = "wavy dotted dashed double solid";
 
     fn ed_view(edit: &TextEdit, _: &mut Cx<TextEdit>) -> El {
         let k = Kit::neutral(true);
@@ -147,12 +147,12 @@ fn code_editor_and_code_view_emit_all_five_decoration_styles() {
 
 #[test]
 fn decorations_follow_collapsed_and_reexpanded_folds_in_editor_and_view() {
-    const SRC: &str = "fn theta() {\n    let hidden = 1;\n    let also = 2;\n}\nfn beta() {}";
-    let theta_start = SRC.find("theta").unwrap();
+    const SRC: &str = "fn alpha() {\n    let hidden = 1;\n    let also = 2;\n}\nfn beta() {}";
+    let alpha_start = SRC.find("alpha").unwrap();
     let hidden_start = SRC.find("hidden").unwrap();
     let beta_start = SRC.find("beta").unwrap();
     let decos = [
-        TextDecoration::underline(theta_start..theta_start + 5).wavy().color(RED),
+        TextDecoration::underline(alpha_start..alpha_start + 5).wavy().color(RED),
         TextDecoration::underline(hidden_start..hidden_start + 6).dotted().color(BLUE),
         TextDecoration::underline(beta_start..beta_start + 4).dashed().color(GREEN),
     ];
@@ -264,9 +264,9 @@ fn decorations_follow_collapsed_and_reexpanded_folds_in_editor_and_view() {
 
 #[test]
 fn code_editor_decorations_shift_across_ime_preedit_and_clear_when_masked_secure() {
-    const SRC: &str = "alpha beta delta";
-    let delta_start = SRC.find("delta").unwrap();
-    let deco = TextDecoration::underline(delta_start..delta_start + 5).wavy().color(RED);
+    const SRC: &str = "alpha beta gamma";
+    let gamma_start = SRC.find("gamma").unwrap();
+    let deco = TextDecoration::underline(gamma_start..gamma_start + 5).wavy().color(RED);
 
     struct ImeSecureState {
         edit: TextEdit,

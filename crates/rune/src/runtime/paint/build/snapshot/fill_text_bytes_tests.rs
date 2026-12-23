@@ -341,7 +341,7 @@ fn bidi_disjoint_fragments_crlf_utf8_boundaries_and_multiline_reveal_byte() {
                     .font(style)
                     .color(Color::WHITE)
                     .text_highlight(TextHighlight::new(bidi_a..bidi_b, HL_C))
-                    .text_decoration(TextDecoration::underline(bidi_a..bidi_b).wavy().skip_ink(false).color(UL_C)),
+                    .text_decoration(TextDecoration::underline(bidi_a..bidi_b).wavy().color(UL_C)),
             )
             .child(
                 text(RTL_MIX)
