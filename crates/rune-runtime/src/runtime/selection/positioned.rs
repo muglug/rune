@@ -185,7 +185,6 @@ impl RuntimeCore {
         }
 
         if let Some(lfx) = link_fx && !lfx.is_empty() && b.o > 0.0 {
-            let base_ul_h = (s * tk).max(1.0);
             let radius = 4.0 * s * tk;
             for &(a, end, p, bg_pad, _) in &lfx.0 {
                 let has_bg = p.bg.is_some_and(|c| c.a > 0.0) || p.ring.is_some_and(|(c, w)| c.a > 0.0 && w > 0.0);
@@ -215,7 +214,9 @@ impl RuntimeCore {
                         }
                     }
                     if let Some(fill) = ul_fill {
-                        let ul_h = base_ul_h.min(pr[3]);
+                        // No baseline or font size here: the line sits on the box's bottom edge, as thick
+                        // as under text of the box's height.
+                        let ul_h = crate::text::UnderlineGeom::new(pr[3], s * tk, None, p.underline_thickness).thickness.min(pr[3]);
                         let ul_rect = [pr[0], pr[1] + pr[3] - ul_h, pr[2], ul_h];
                         if super::visibility::rect_in_clip(ul_rect, b.clip) {
                             self.instances.push(rect_inst(ul_rect, fill, 0.0, b.clip, b.fade));

@@ -3,9 +3,10 @@
 
 use super::super::cursor::range_boxes_into;
 use super::{
-    Deco, DecoPattern, Decoration, IntervalIndex, PaintedDeco, StrikeSpanIndex, Visit,
-    count_visit, custom_fragment_byte_range, double_stroke_and_gap, line_fragment_byte_range,
-    snap_custom_range, snap_range_to_clusters,
+    Deco, DecoPattern, Decoration, IntervalIndex, LineUnderline, PaintedDeco, PaintedDecoKind,
+    StrikeSpanIndex, UnderlineLine, UnderlineStyle, Visit, break_around_ink, count_visit,
+    custom_fragment_byte_range, double_stroke_and_gap, line_fragment_byte_range,
+    snap_custom_range, snap_range_to_clusters, stroke_gap,
 };
 use crate::{BrokenParagraph, LineView, PositionedItem};
 use rune_core::HashMap as FxHashMap;
@@ -15,7 +16,7 @@ mod scratch;
 
 use crate::{
     CustomTextLayout, DecorationLine, DecorationStyle, Span, TextDecoration, TextSystem,
-    is_hidden_size,
+    UnderlineGeom, is_hidden_size,
 };
 
 #[inline]
@@ -32,7 +33,6 @@ fn non_neg_finite(v: f32) -> f32 {
 struct RunMetrics {
     baseline: f32,
     ascent: f32,
-    underline_offset: f32,
     underline_size: f32,
     strike_offset: f32,
     strike_size: f32,
@@ -59,7 +59,6 @@ fn best_run_metrics(line: &LineView<'_>, a: usize, b: usize, bx0: f32, bx1: f32)
                 RunMetrics {
                     baseline: gr.baseline(),
                     ascent: fm.ascent,
-                    underline_offset: fm.underline_offset,
                     underline_size: fm.underline_size,
                     strike_offset: fm.strikethrough_offset,
                     strike_size: fm.strikethrough_size,
@@ -100,7 +99,6 @@ impl StyledLine {
             let metrics = RunMetrics {
                 baseline: gr.baseline(),
                 ascent: fm.ascent,
-                underline_offset: fm.underline_offset,
                 underline_size: fm.underline_size,
                 strike_offset: fm.strikethrough_offset,
                 strike_size: fm.strikethrough_size,
@@ -170,6 +168,7 @@ impl StyledLineCache {
 fn emit_styled_box(
     deco: &TextDecoration,
     rm: RunMetrics,
+    under: Option<UnderlineGeom>,
     x0: f32,
     w: f32,
     color: Color,
@@ -181,7 +180,10 @@ fn emit_styled_box(
     out: &mut Vec<PaintedDeco>,
 ) {
     let style = deco.decoration_style();
-    let custom_h = deco.decoration_thickness().map(|pt| (pt * scale).max(0.5));
+    // An underline measures itself by the text's size, other lines by the font. `exact_h` spaces a
+    // pattern, which keeps its proportions at fractional scales where the stroke rounds.
+    let exact_h = under.map(|g| g.exact).or_else(|| deco.decoration_thickness().map(|pt| pt * scale)).map(|h| h.max(0.5));
+    let custom_h = under.map(|g| g.thickness).or(exact_h);
     let extra_off = deco.decoration_offset().unwrap_or(0.0) * scale;
     let line = deco.decoration_line();
 
@@ -191,7 +193,7 @@ fn emit_styled_box(
     };
 
     let (h, gap) = match (style, custom_h) {
-        (DecorationStyle::Double, Some(ch)) => (ch, ch.max(scale.round()).max(1.0)),
+        (DecorationStyle::Double, Some(ch)) => (ch, stroke_gap(ch, scale)),
         (DecorationStyle::Double, None) => double_stroke_and_gap(raw_size, scale),
         (_, Some(ch)) => (ch, 0.0),
         (_, None) => {
@@ -199,7 +201,7 @@ fn emit_styled_box(
             (base.max(scale).round().max(1.0), 0.0)
         }
     };
-    let geom_h = custom_h.unwrap_or_else(|| (if raw_size > 0.0 { raw_size } else { scale }).max(scale).max(1.0));
+    let geom_h = exact_h.unwrap_or_else(|| (if raw_size > 0.0 { raw_size } else { scale }).max(scale).max(1.0));
 
     let (quad_h, pattern) = match style {
         DecorationStyle::Solid => (h, None),
@@ -224,10 +226,8 @@ fn emit_styled_box(
     };
 
     let y = match line {
-        DecorationLine::Underline => {
-            let off = if rm.underline_offset < 0.0 { rm.underline_offset.min(-1.0) } else { -2.0 * scale };
-            (origin_y + rm.baseline - off + extra_off).round()
-        }
+        // Dotted, dashed, wavy and double underlines start where a solid one does, as in Chrome.
+        DecorationLine::Underline => under.map_or(origin_y + rm.baseline, |g| g.top(origin_y + rm.baseline)),
         DecorationLine::Strikethrough => {
             let raw_off = if rm.strike_offset != 0.0 { rm.strike_offset } else { rm.ascent * 0.32 };
             let default_size = if rm.strike_size > 0.0 { rm.strike_size } else { scale };
@@ -245,6 +245,7 @@ fn emit_styled_box(
         }
     };
 
+    let from = out.len();
     let (fs, fe) = text_range;
     if let Some(pat) = pattern {
         out.push(PaintedDeco::with_pattern(Deco { rect: [x0, y, w, quad_h], color, radius: 0.0 }, pat, byte).with_text_range(fs, fe).with_line(line_idx));
@@ -253,6 +254,9 @@ fn emit_styled_box(
         if style == DecorationStyle::Double {
             out.push(PaintedDeco::new(Deco { rect: [x0, y + h + gap, w, h], color, radius: 0.0 }, None, byte).with_text_range(fs, fe).with_line(line_idx).as_line());
         }
+    }
+    if line == DecorationLine::Underline {
+        for d in &mut out[from..] { d.kind = PaintedDecoKind::Underline; }
     }
 }
 
@@ -342,6 +346,7 @@ impl TextSystem {
         let multi = decorations.len() > 1;
         scratch::with_styled_scratch(|scratch| {
             let mut span_index: Option<StrikeSpanIndex> = None;
+            let mut sizes: Option<(usize, UnderlineLine)> = None;
             for deco in decorations {
                 let (raw_a, raw_b) = (deco.start as usize, deco.end as usize);
                 if raw_a >= raw_b {
@@ -386,7 +391,13 @@ impl TextSystem {
                     let Some(line) = layout.get(line_idx) else { continue };
                     let m = line.metrics();
                     let (bx0, bx1) = (bb.x0, bb.x1);
-                    let rm = if use_cache {
+                    let under = (deco.decoration_line() == DecorationLine::Underline).then(|| {
+                        if sizes.as_ref().is_none_or(|(li, _)| *li != line_idx) {
+                            sizes = Some((line_idx, UnderlineLine::new(&line)));
+                        }
+                        LineUnderline::unbroken(&sizes.as_ref().expect("filled above").1, (a as u32, b as u32), scale, UnderlineStyle::from(deco))
+                    });
+                    let mut rm = if use_cache {
                         scratch.lines.best(line_idx, &line, a, b, bx0, bx1)
                     } else {
                         best_run_metrics(&line, a, b, bx0, bx1)
@@ -394,7 +405,6 @@ impl TextSystem {
                     .unwrap_or(RunMetrics {
                         baseline: m.baseline,
                         ascent: m.line_height * 0.8,
-                        underline_offset: -2.0 * scale,
                         underline_size: 0.0,
                         strike_offset: m.line_height * 0.25,
                         strike_size: 0.0,
@@ -406,7 +416,12 @@ impl TextSystem {
                         .then(|| line_fragment_byte_range(layout, &line, a, b, bx0, bx1))
                         .flatten()
                         .map_or_else(|| { let s = lr.start.max(a).min(b); (s as u32, lr.end.min(b).max(s) as u32) }, |r| (r.start as u32, r.end as u32));
-                    emit_styled_box(deco, rm, origin[0] + bb.x0, w, color, scale, origin[1], byte, text_range, line_idx as u32, out);
+                    if let Some(ul) = &under { rm.baseline = ul.baseline(); }
+                    let from = out.len();
+                    emit_styled_box(deco, rm, under.as_ref().map(LineUnderline::geom), origin[0] + bb.x0, w, color, scale, origin[1], byte, text_range, line_idx as u32, out);
+                    if deco.decoration_skip_ink() {
+                        break_around_ink(&mut out[from..], layout, &line, line_idx, (a as u32, b as u32), origin, rm.baseline);
+                    }
                 }
             }
         });
@@ -414,12 +429,14 @@ impl TextSystem {
 
     /// Emits painted geometry for styled [`TextDecoration`] ranges on a provider-measured
     /// [`CustomTextLayout`] in device px, clamping to `max_lines` (when non-zero) and visible
-    /// layout-local device `rows`.
+    /// layout-local device `rows`. `font_px` is the text's size in device px, which underlines are
+    /// placed by; the provider draws the glyphs, so its lines have no gaps for them.
     #[allow(clippy::too_many_arguments)]
     #[doc(hidden)]
     pub fn styled_decorations_custom(
         &self,
         custom: &CustomTextLayout,
+        font_px: f32,
         max_lines: usize,
         decorations: &[TextDecoration],
         default_color: Color,
@@ -467,7 +484,6 @@ impl TextSystem {
                     let rm = RunMetrics {
                         baseline: base_px,
                         ascent,
-                        underline_offset: -2.0 * scale,
                         underline_size: 0.0,
                         strike_offset: line_h_px * 0.25,
                         strike_size: 0.0,
@@ -481,9 +497,12 @@ impl TextSystem {
                         let s = line.bytes.start.max(a).min(b);
                         (s as u32, line.bytes.end.min(b).max(s) as u32)
                     };
+                    let under = (deco.decoration_line() == DecorationLine::Underline)
+                        .then(|| UnderlineGeom::new(font_px, scale, deco.decoration_offset(), deco.decoration_thickness()));
                     emit_styled_box(
                         deco,
                         rm,
+                        under,
                         origin[0] + bb.x0,
                         w,
                         color,

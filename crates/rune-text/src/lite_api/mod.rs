@@ -146,11 +146,12 @@ pub use cursor::{
     visual_step,
 };
 pub use deco::{
-    Deco, DecoPattern, PaintedDeco, PaintedDecoKind, PillIcon, SPAN_RADIUS, band_glyphs_exceed,
+    Deco, DecoPattern, InkGaps, LineUnderline, PaintedDeco, PaintedDecoKind, PillIcon,
+    SPAN_RADIUS, UnderlineLine, UnderlineStyle, band_glyphs_exceed,
     bare_icons, bare_icons_in_lines, certified_run_x_limits, custom_fragment_byte_range, line_end,
     line_fragment_byte_range, ltr_units, mono_center_shift_px, pill_chip_boxes, pill_chips,
-    pill_chips_with_images, pill_chips_with_images_in_lines, snap_custom_range,
-    snap_range_to_clusters, span_box_decorations, span_box_decorations_in_lines, underline_edges,
+    pill_chips_with_images, pill_chips_with_images_in_lines, settle_link_underlines, snap_custom_range,
+    snap_range_to_clusters, span_box_decorations, span_box_decorations_in_lines, split_ink_gaps, underline_edges,
     underline_edges_with_end, wrapped_edge_pads,
 };
 pub use dir::{
@@ -241,6 +242,8 @@ pub use rune_core::Affinity;
 pub use rune_motion::{AnimLoop, AnimPlayback, AnimRate, PlaybackClock, PlaybackSample};
 #[doc(hidden)]
 pub use rune_text_types::{EditFlow, EditFlowRef, EditParagraph, EditPiece, VisualLineLayout};
+#[doc(hidden)]
+pub use rune_text_types::UnderlineGeom;
 pub use segmenter::word_ends;
 pub use span::{
     BareIcon, CertifiedSpans, ColorSpan, Ink, PillChip, PillMetrics, Replace, Span, SpanProof,

@@ -108,6 +108,12 @@ pub struct LinkPaint {
     pub ring: Option<(Color, f32)>,
     #[doc(hidden)]
     pub underline: Option<Color>,
+    #[doc(hidden)]
+    pub underline_offset: Option<f32>,
+    #[doc(hidden)]
+    pub underline_thickness: Option<f32>,
+    #[doc(hidden)]
+    pub underline_through_ink: bool,
 }
 
 impl LinkPaint {
@@ -129,8 +135,28 @@ impl LinkPaint {
         self.ring = (width > 0.0 && width.is_finite()).then_some((c, width));
         self
     }
+    /// An underline in `c`. Over a link that is already underlined it recolours that line, as long
+    /// as both have the same offset and thickness.
     pub fn underline(mut self, c: Color) -> Self {
         self.underline = Some(c);
+        self
+    }
+    /// Distance in points from the baseline down to the underline's top edge, as
+    /// `TextDecoration::offset`; unset or non-finite, it follows the text size. Text placed with
+    /// `positioned_text` has no baseline to measure from and ignores it.
+    pub fn underline_offset(mut self, pt: f32) -> Self {
+        self.underline_offset = pt.is_finite().then_some(pt);
+        self
+    }
+    /// Underline thickness in points, as `TextDecoration::thickness`; unset, non-positive or
+    /// non-finite, it follows the text size.
+    pub fn underline_thickness(mut self, pt: f32) -> Self {
+        self.underline_thickness = (pt > 0.0 && pt.is_finite()).then_some(pt);
+        self
+    }
+    /// Whether the underline breaks around glyph ink, as `TextDecoration::skip_ink` (on by default).
+    pub fn underline_skip_ink(mut self, skip: bool) -> Self {
+        self.underline_through_ink = !skip;
         self
     }
     #[doc(hidden)]

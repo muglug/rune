@@ -75,7 +75,7 @@ pub use rune_motion::{AnimLoop, AnimPlayback, AnimRate, PlaybackClock, PlaybackS
 pub use segmenter::word_ends;
 #[doc(hidden)]
 pub use span::{
-    BareIcon, INLINE_BOX, Ink, InlineBoxRun, LineWidgetRun, SpanBoxRun, flatten_color_spans,
+    BareIcon, INLINE_BOX, Ink, InlineBoxRun, LineWidgetRun, SpanBoxRun, UnderlineGeom, flatten_color_spans,
     flatten_spans, is_hidden_size, parse_css_features, push_feature, record_spans_converted,
     replaced_pill_index,
 };

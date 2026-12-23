@@ -12,6 +12,7 @@ mod link;
 pub mod map;
 mod proof;
 mod style;
+mod underline;
 
 #[doc(hidden)]
 pub use boxes::SPAN_BOX;
@@ -28,6 +29,8 @@ pub use proof::{
     is_slice_sorted_disjoint, record_layout_spans_allocated, record_spans_classified,
     record_spans_scanned, resolve_layout_spans,
 };
+#[doc(hidden)]
+pub use underline::UnderlineGeom;
 pub use style::{LineHeightMode, SpanFamily, SpanStyle, parse_css_features, push_feature};
 #[doc(hidden)]
 pub use style::{flatten_span_styles, merge_features};

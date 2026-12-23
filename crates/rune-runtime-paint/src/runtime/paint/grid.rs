@@ -386,6 +386,7 @@ impl PaintStateGridPrivExt for state::PaintState {
         if !spec.cold.text_decorations.is_empty() {
             text.styled_decorations(layout, &spec.spans, &spec.cold.text_decorations, default_color, s, origin, &mut self.deco_scratch);
         }
+        crate::text::split_ink_gaps::<()>(&mut self.deco_scratch, None);
         emit_grid_decorations(&self.deco_scratch, origin, clip, fade, o, srgb, instances, bounds);
         self.glyph_scratch.clear();
         let color_spans = spec.spans.as_color_spans();
@@ -450,6 +451,7 @@ impl PaintStateGridPrivExt for state::PaintState {
             if !ex.decorations.is_empty() {
                 text.styled_decorations(layout, &ex.spans, &ex.decorations, cell.color, s, origin, &mut self.deco_scratch);
             }
+            crate::text::split_ink_gaps::<()>(&mut self.deco_scratch, None);
             emit_grid_decorations(&self.deco_scratch, origin, clip, fade, o, srgb, instances, bounds);
         }
         self.glyph_scratch.clear();

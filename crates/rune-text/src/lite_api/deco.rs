@@ -10,7 +10,13 @@ use super::icon::Icon;
 use super::measurer::CustomTextLayout;
 use super::span::PillChip;
 use super::styles::SpanBoxRun;
+use crate::{LinkPaint, UnderlineGeom};
 use super::views::{GlyphRunView, LineView};
+
+#[path = "../layout/decorations/gaps.rs"]
+mod gaps;
+#[doc(hidden)]
+pub use gaps::{InkGaps, settle_link_underlines, split_ink_gaps};
 
 pub use rune_text_types::span::SPAN_RADIUS;
 
@@ -43,9 +49,11 @@ pub enum PaintedDecoKind {
     SpanBackground,
     Highlight,
     Line,
+    Underline,
 }
 
 #[doc(hidden)]
+#[derive(Clone)]
 pub struct PaintedDeco {
     pub deco: Deco,
     pub ring: Option<(Color, f32)>,
@@ -57,6 +65,8 @@ pub struct PaintedDeco {
     pub end_byte: u32,
     pub line_index: u32,
     pub kind: PaintedDecoKind,
+    pub ink_gaps: Option<InkGaps>,
+    pub own_place: bool,
 }
 
 impl PaintedDeco {
@@ -72,6 +82,8 @@ impl PaintedDeco {
             end_byte: byte,
             line_index: 0,
             kind: PaintedDecoKind::SpanBackground,
+            ink_gaps: None,
+            own_place: false,
         }
     }
     pub fn with_pattern(deco: Deco, pattern: DecoPattern, byte: u32) -> Self {
@@ -86,6 +98,8 @@ impl PaintedDeco {
             end_byte: byte,
             line_index: 0,
             kind: PaintedDecoKind::Line,
+            ink_gaps: None,
+            own_place: false,
         }
     }
     pub fn with_text_range(mut self, start_byte: u32, end_byte: u32) -> Self {
@@ -97,7 +111,12 @@ impl PaintedDeco {
     pub fn with_line(mut self, line_index: u32) -> Self { self.line_index = line_index; self }
     pub fn as_line(mut self) -> Self { self.kind = PaintedDecoKind::Line; self }
     pub fn as_highlight(mut self) -> Self { self.kind = PaintedDecoKind::Highlight; self }
-    pub fn is_line(&self) -> bool { self.kind == PaintedDecoKind::Line }
+    pub fn as_underline(mut self) -> Self { self.kind = PaintedDecoKind::Underline; self }
+    pub fn is_line(&self) -> bool { matches!(self.kind, PaintedDecoKind::Line | PaintedDecoKind::Underline) }
+    pub fn is_underline(&self) -> bool { self.kind == PaintedDecoKind::Underline }
+    pub(crate) fn nothing() -> Self {
+        Self::with_corners(Deco { rect: [0.0; 4], color: Color::TRANSPARENT, radius: 0.0 }, None, [0.0; 4], 0).as_underline()
+    }
     pub fn is_span_bg(&self) -> bool { self.kind == PaintedDecoKind::SpanBackground }
 }
 
@@ -263,6 +282,54 @@ pub fn pill_chip_boxes(
 #[doc(hidden)]
 pub fn line_end(line: &LineView<'_>) -> f32 {
     line.offset() + line.advance()
+}
+
+/// What an underline sets for itself, in points; the text's size decides the rest.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct UnderlineStyle {
+    pub offset: Option<f32>,
+    pub thickness: Option<f32>,
+}
+
+impl From<&LinkPaint> for UnderlineStyle {
+    fn from(p: &LinkPaint) -> Self {
+        Self { offset: p.underline_offset, thickness: p.underline_thickness }
+    }
+}
+
+/// The size and baseline underlines on one visual line are placed by.
+#[doc(hidden)]
+pub struct UnderlineLine {
+    end: f32,
+    font_px: f32,
+    baseline: f32,
+}
+
+impl UnderlineLine {
+    pub fn new(line: &LineView<'_>) -> Self {
+        Self { end: line_end(line), font_px: line.em_px(), baseline: line.baseline() }
+    }
+    pub fn end(&self) -> f32 { self.end }
+}
+
+/// The underline of one stretch of text on one visual line. System text has no outlines here to
+/// break around, so it never has gaps.
+#[doc(hidden)]
+pub struct LineUnderline {
+    baseline: f32,
+    geom: UnderlineGeom,
+}
+
+impl LineUnderline {
+    pub fn new(
+        _layout: &BrokenParagraph, _line: &LineView<'_>, _li: usize, sizes: &UnderlineLine, _bytes: (u32, u32), scale: f32, style: UnderlineStyle,
+    ) -> Self {
+        Self { baseline: sizes.baseline, geom: UnderlineGeom::new(sizes.font_px, scale, style.offset, style.thickness) }
+    }
+    pub fn top(&self, origin_y: f32) -> f32 { self.geom.top(origin_y + self.baseline) }
+    pub fn thickness(&self) -> f32 { self.geom.thickness }
+    pub fn ink_gaps(&self, _origin_x: f32) -> Option<InkGaps> { None }
 }
 
 #[doc(hidden)]

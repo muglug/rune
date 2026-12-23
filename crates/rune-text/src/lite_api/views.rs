@@ -194,6 +194,15 @@ impl<'a> LineView<'a> {
     #[inline] pub fn line_height(self) -> f32 { self.extra().map_or(self.bottom() - self.top(), |e| e.line_height) }
     #[inline] pub fn break_reason(self) -> BreakReason { self.record().break_reason() }
 
+    /// The size of the line's text in device px, for placing its underline.
+    pub(super) fn em_px(self) -> f32 {
+        #[cfg(feature = "text-system-core")]
+        if let Some(line) = self.broken.sys_lines.get(self.line_index) {
+            return line.shaped.em_px();
+        }
+        0.0
+    }
+
     pub fn metrics(self) -> LineMetrics {
         let r = self.record();
         let ex = self.extra();

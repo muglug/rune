@@ -292,6 +292,8 @@ fn highlight_scratch_reuses_capacity_and_returns_bit_identical_decos() {
                     end_byte,
                     line_index,
                     kind,
+                    ink_gaps: _,
+                    own_place: _,
                 } = d;
                 let Deco { rect, color, radius } = *deco;
                 FullSnap {

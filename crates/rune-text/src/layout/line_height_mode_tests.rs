@@ -345,10 +345,13 @@ fn top_aligned_decorations_and_inline_range_boxes_track_per_run_baseline() {
     // Underlines follow each run's own `glyph_run.baseline()`.
     let mut decos = Vec::new();
     ts.decorations(&layout, &spans, scale, origin, &mut decos);
-    let uls: Vec<f32> = decos.iter().filter(|d| (d.rect[3] - 1.0).abs() < 1e-3).map(|d| d.rect[1]).collect();
+    let uls: Vec<(f32, f32)> = decos.iter().filter(|d| d.rect[3] < 5.0).map(|d| (d.rect[1], d.rect[3])).collect();
     assert_eq!(uls.len(), 2, "expected 2 underlines, got {uls:?}");
-    assert_eq!(uls[0], (origin[1] + b_small + 2.0 * scale).round());
-    assert_eq!(uls[1], (origin[1] + b_big + 2.0 * scale).round());
+    let want = |size: f32, base: f32| {
+        let geom = crate::UnderlineGeom::new(size, scale, None, None);
+        (geom.top(origin[1] + base), geom.thickness)
+    };
+    assert_eq!(uls, [want(12.0, b_small), want(30.0, b_big)]);
 
     // Strikethrough, double underline, double strike, and overline all track run baseline.
     let mut strikes_small = Vec::new();

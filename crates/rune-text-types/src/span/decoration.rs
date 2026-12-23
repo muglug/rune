@@ -61,11 +61,13 @@ pub struct TextDecoration {
     color: Option<Color>,
     thickness: Option<FinitePt>,
     offset: Option<FinitePt>,
+    through_ink: bool,
 }
 
 impl TextDecoration {
     /// Creates a solid [`TextDecoration`] of kind `line` over UTF-8 byte `range`, inheriting
-    /// the span's or element's text colour and the font's default thickness and placement.
+    /// the span's or element's text colour. An underline's default thickness and placement come
+    /// from the text size, as in Chrome; other lines use the font's.
     pub fn new(range: Range<usize>, line: DecorationLine) -> Self {
         Self {
             start: range.start.min(u32::MAX as usize) as u32,
@@ -75,6 +77,7 @@ impl TextDecoration {
             color: None,
             thickness: None,
             offset: None,
+            through_ink: false,
         }
     }
 
@@ -137,17 +140,26 @@ impl TextDecoration {
     }
 
     /// Sets stroke thickness in logical points. Non-positive or non-finite values reset to the
-    /// font's default thickness.
+    /// default thickness. An underline's is rounded to whole device pixels.
     pub fn thickness(mut self, pt: f32) -> Self {
         self.thickness = (pt > 0.0).then(|| FinitePt::new(pt)).flatten();
         self
     }
 
-    /// Shifts the line vertically in logical points relative to the font's default position,
-    /// positive downward (CSS `text-underline-offset` semantics). Non-finite values reset to the
-    /// default position.
+    /// For an underline, the distance in logical points from the baseline down to the line's top
+    /// edge, whatever the font (CSS `text-underline-offset`): `0.0` touches the baseline. For a
+    /// strikethrough or overline, which CSS gives no offset, a shift down from the line's default
+    /// position. Non-finite values reset to the default position.
     pub fn offset(mut self, pt: f32) -> Self {
         self.offset = FinitePt::new(pt);
+        self
+    }
+
+    /// Whether an underline or overline breaks around glyph ink that crosses it, such as the tail
+    /// of a `g` (CSS `text-decoration-skip-ink`; on by default, as in CSS). Chinese, Japanese and
+    /// Korean text always keeps an unbroken line, and a strikethrough never breaks.
+    pub fn skip_ink(mut self, skip: bool) -> Self {
+        self.through_ink = !skip;
         self
     }
 
@@ -183,7 +195,13 @@ impl TextDecoration {
         self.thickness.map(FinitePt::get)
     }
 
-    /// Optional vertical offset override in logical points (positive downward).
+    /// Whether this decoration breaks around glyph ink ([`Self::skip_ink`]).
+    pub fn decoration_skip_ink(&self) -> bool {
+        !self.through_ink && self.line != DecorationLine::Strikethrough
+    }
+
+    /// Optional vertical offset override in logical points (positive downward): from the baseline
+    /// for an underline, from the default position for other lines.
     pub fn decoration_offset(&self) -> Option<f32> {
         self.offset.map(FinitePt::get)
     }

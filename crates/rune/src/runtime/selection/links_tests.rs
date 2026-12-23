@@ -417,12 +417,13 @@ fn link_fx_decos_scans_each_lines_end_once_and_matches_underline_edges() {
 
     // Every underline rect must match the per-box underline_edges calculation identically.
     let line = layout.get(0).unwrap();
-    let y = (origin[1] + line.metrics().baseline + 2.0 * scale).round();
+    let geom = crate::text::UnderlineGeom::new(14.0 * scale, scale, None, None);
+    let y = geom.top(origin[1] + line.metrics().baseline);
     let expected: Vec<_> = boxes(&layout, src.len(), 0, src.len() as u32)
         .into_iter()
         .map(|(bb, _)| {
             let (x0, x1) = crate::text::underline_edges(&line, origin[0], bb.x0, bb.x1);
-            ([x0, y, x1 - x0, scale.max(1.0)], Color::BLACK, 0.0f32)
+            ([x0, y, x1 - x0, geom.thickness], Color::BLACK, 0.0f32)
         })
         .collect();
     let got: Vec<_> = actual.iter().map(|d| (d.rect, d.color, d.radius)).collect();
@@ -501,16 +502,17 @@ fn reference_link_decos(
                         ring_sides: None,
                         corners: None,
                         pattern: None,
-                        byte, start_byte: a, end_byte: b, line_index: line as u32, kind: crate::text::PaintedDecoKind::SpanBackground,
+                        byte, start_byte: a, end_byte: b, line_index: line as u32, kind: crate::text::PaintedDecoKind::SpanBackground, ink_gaps: None, own_place: false,
                     });
                 }
             }
             if let (Some(c), Some(l)) = (p.underline, &l) {
-                let y = (origin[1] + l.metrics().baseline + 2.0 * s).round();
+                let geom = crate::text::UnderlineGeom::new(14.0 * s, s, None, None);
+                let y = geom.top(origin[1] + l.metrics().baseline);
                 let (x0, x1) = crate::text::underline_edges(l, origin[0], bb.x0, bb.x1);
                 let w = x1 - x0;
                 if let Some(d) = out.iter_mut().find(|d| {
-                    d.is_line()
+                    d.is_underline()
                         && (d.rect[0] - x0).abs() < 1.5
                         && (d.rect[2] - w).abs() < 1.5
                         && (d.rect[1] - y).abs() < 1.5
@@ -518,12 +520,12 @@ fn reference_link_decos(
                     d.color = c;
                 } else {
                     out.push(PaintedDeco {
-                        deco: Deco { rect: [x0, y, w, s.max(1.0)], color: c, radius: 0.0 },
+                        deco: Deco { rect: [x0, y, w, geom.thickness], color: c, radius: 0.0 },
                         ring: None,
                         ring_sides: None,
                         corners: None,
                         pattern: None,
-                        byte, start_byte: a, end_byte: b, line_index: line as u32, kind: crate::text::PaintedDecoKind::Line,
+                        byte, start_byte: a, end_byte: b, line_index: line as u32, kind: crate::text::PaintedDecoKind::Underline, ink_gaps: None, own_place: false,
                     });
                 }
             }
@@ -537,7 +539,7 @@ fn deco_snapshot(out: &[PaintedDeco]) -> Vec<([f32; 4], Color, f32, Option<(Colo
 }
 
 fn clone_decos(out: &[PaintedDeco]) -> Vec<PaintedDeco> {
-    out.iter().map(|d| PaintedDeco { deco: d.deco, ring: d.ring, ring_sides: d.ring_sides, corners: d.corners, pattern: d.pattern, byte: d.byte, start_byte: d.start_byte, end_byte: d.end_byte, line_index: d.line_index, kind: d.kind }).collect()
+    out.to_vec()
 }
 
 #[test]

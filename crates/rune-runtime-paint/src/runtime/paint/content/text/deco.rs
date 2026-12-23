@@ -234,6 +234,7 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
         {
             if let crate::text::TextFlow::Custom(custom) = flow {
                 let max_lines = spec.max_lines as usize;
+                let font_px = spec.style.size * s;
                 let range_sets = [
                     (&spec.cold.double_underlines, crate::text::DecorationLine::Underline, crate::DecorationStyle::Double, "underline"),
                     (&spec.cold.strikes, crate::text::DecorationLine::Strikethrough, crate::DecorationStyle::Solid, "strikethrough"),
@@ -252,6 +253,7 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                         }
                         self.text.styled_decorations_custom(
                             custom,
+                            font_px,
                             max_lines,
                             std::slice::from_ref(&deco),
                             color,
@@ -272,6 +274,7 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                         for d in slice {
                             self.text.styled_decorations_custom(
                                 custom,
+                                font_px,
                                 max_lines,
                                 std::slice::from_ref(d),
                                 color,
@@ -290,6 +293,7 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                     } else {
                         self.text.styled_decorations_custom(
                             custom,
+                            font_px,
                             max_lines,
                             slice,
                             color,
@@ -310,9 +314,10 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                     let overlines = piece.overlines(&spec.cold.overlines);
                     let styled_decos = piece.text_decorations(&spec.cold.text_decorations);
                     let from = self.paint.deco_scratch.len();
-                    // Run link hover/focus/press updates before range line decorations so a hovered link
-                    // only recolors resting `Span::underline` rects and never one half of a double line.
+                    // Link hover/focus/press fills go under the range decorations. Their underlines recolour
+                    // resting `Span::underline` rects here and are settled against the others below.
                     link_fx.decos_piece(&piece, drawn_len, s, d_origin, &mut self.paint.deco_scratch);
+                    let hover = from..self.paint.deco_scratch.len();
                     if let Some(m) = meta.as_mut() {
                         for d in &self.paint.deco_scratch[from..] {
                             m.push(if d.is_line() { ("underline", Some(crate::DecorationStyle::Solid)) } else { ("span_background", None) });
@@ -385,6 +390,7 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                                 self.text.styled_decorations_in_lines(piece.layout, lines.clone(), spans, slice, color, s, d_origin, &mut self.paint.deco_scratch);
                             }
                         }
+                        crate::text::settle_link_underlines(&mut self.paint.deco_scratch, hover, meta.as_deref_mut());
                     }
                     if !piece.is_whole() {
                         let base_line = flow.piece_line_offset(&piece) as u32;
@@ -398,6 +404,7 @@ impl PaintContentTextDecoCoreExt for RuntimeCore {
                 }
             }
         }
+        crate::text::split_ink_gaps(&mut self.paint.deco_scratch, meta);
         true
     }
     fn paint_block_and_line_fills(&mut self, leaf: &TextLeaf) {

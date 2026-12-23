@@ -190,14 +190,16 @@ pub use crate::layout::decorations::Deco;
 #[doc(hidden)]
 pub use crate::layout::decorations::DecoPattern;
 #[doc(hidden)]
+pub use crate::layout::decorations::InkGaps;
+#[doc(hidden)]
 pub use crate::layout::decorations::PaintedDeco;
 #[doc(hidden)]
 pub use crate::layout::decorations::PaintedDecoKind;
 pub use crate::layout::decorations::SPAN_RADIUS;
 #[doc(hidden)]
 pub use crate::layout::decorations::{
-    custom_fragment_byte_range, line_fragment_byte_range, snap_custom_range,
-    snap_range_to_clusters, wrapped_edge_pads,
+    custom_fragment_byte_range, line_fragment_byte_range, settle_link_underlines,
+    snap_custom_range, snap_range_to_clusters, split_ink_gaps, wrapped_edge_pads,
 };
 #[doc(hidden)]
 pub use crate::layout::hash::byte_ordered;
@@ -299,6 +301,8 @@ pub use crate::layout::span::SpanStyle;
 pub use crate::layout::span::DecorationLine;
 pub use crate::layout::span::DecorationStyle;
 pub use crate::layout::span::TextDecoration;
+#[doc(hidden)]
+pub use rune_text_types::UnderlineGeom;
 pub use crate::layout::span::TextHighlight;
 #[doc(hidden)]
 pub use crate::layout::span::flatten_color_spans;
@@ -318,6 +322,8 @@ pub use crate::layout::span::reset_span_proof_stats;
 pub use crate::layout::span::span_proof_stats;
 #[doc(hidden)]
 pub use crate::layout::tabular::TabularGlyphs;
+#[doc(hidden)]
+pub use crate::layout::underline::{LineUnderline, UnderlineLine, UnderlineStyle};
 #[doc(hidden)]
 pub use crate::layout::underline::line_end;
 #[doc(hidden)]

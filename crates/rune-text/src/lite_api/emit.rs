@@ -234,8 +234,8 @@ impl TextSystem {
                 let line_x = origin[0] + offset_x;
                 let line_top = origin[1] + rec.top;
                 let line_h = (rec.bottom - rec.top).max(sl.shaped.line_height).max(0.0);
-                let ul_y = (origin[1] + rec.baseline + 1.5 * scale).round();
-                let ul_h = scale.max(1.0).round();
+                let ul = crate::UnderlineGeom::new(sl.shaped.em_px(), scale, None, None);
+                let (ul_y, ul_h) = (ul.top(origin[1] + rec.baseline), ul.thickness);
                 for sp in spans {
                     if sp.start >= sp.end || (sp.bg.is_none() && sp.underline.is_none()) {
                         continue;
@@ -275,13 +275,15 @@ impl TextSystem {
                             end_byte: sp.end,
                             line_index: li as u32,
                             kind: super::deco::PaintedDecoKind::SpanBackground,
+                            ink_gaps: None,
+                            own_place: false,
                         });
                     }
-                    if let Some(ul) = sp.underline {
+                    if let Some(color) = sp.underline {
                         out.push(PaintedDeco {
                             deco: Deco {
                                 rect: [min_x, ul_y, max_x - min_x, ul_h],
-                                color: ul,
+                                color,
                                 radius: 0.0,
                             },
                             ring: None,
@@ -292,7 +294,9 @@ impl TextSystem {
                             start_byte: sp.start,
                             end_byte: sp.end,
                             line_index: li as u32,
-                            kind: super::deco::PaintedDecoKind::Line,
+                            kind: super::deco::PaintedDecoKind::Underline,
+                            ink_gaps: None,
+                            own_place: false,
                         });
                     }
                 }
@@ -315,7 +319,7 @@ impl TextSystem {
     ) {}
     #[allow(clippy::too_many_arguments)]
     pub fn styled_decorations_custom(
-        &self, _custom: &CustomTextLayout, _max_lines: usize, _decorations: &[TextDecoration],
+        &self, _custom: &CustomTextLayout, _font_px: f32, _max_lines: usize, _decorations: &[TextDecoration],
         _default_color: Color, _scale: f32, _origin: [f32; 2], _rows: Range<f32>, _out: &mut Vec<PaintedDeco>,
     ) {}
     #[allow(clippy::too_many_arguments)]

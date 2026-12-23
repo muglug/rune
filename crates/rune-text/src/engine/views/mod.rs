@@ -12,7 +12,7 @@ use iter::{justify_shift_at_byte, justify_shift_before_pos};
 use std::ops::Range;
 
 use super::breaker::{BrokenParagraph, LineExtra, LineRecord, VisualItem};
-use super::shaped::{Glyph, ShapedCluster, ShapedFace, ShapedInlineBox, ShapedParagraph, ShapedRun};
+use super::shaped::{Glyph, RUN_FLAG_INK_UNBROKEN, RUN_FLAG_IS_EMOJI, ShapedCluster, ShapedFace, ShapedInlineBox, ShapedParagraph, ShapedRun};
 use super::spans::{SPAN_FLAG_VA_BOTTOM, SPAN_FLAG_VA_TOP};
 use super::unicode::Whitespace;
 use super::{BidiLevel, BreakReason, FontMetrics, InlineBoxKind};
@@ -413,6 +413,10 @@ impl<'a> GlyphRunView<'a> {
     #[inline] pub fn is_rtl(self) -> bool { self.item.bidi_level().is_rtl() }
     #[inline] pub fn font_size(self) -> f32 { self.broken.shaped.runs[self.run_index as usize].font_size }
     #[inline] pub fn font(self) -> &'a ShapedFace { self.face() }
+    /// Whether an underline passes under this run without breaking around its ink.
+    #[inline] pub fn ink_unbroken(self) -> bool {
+        self.broken.shaped.runs[self.run_index as usize].flags & (RUN_FLAG_INK_UNBROKEN | RUN_FLAG_IS_EMOJI) != 0
+    }
     #[inline] pub fn normalized_coords(self) -> &'a [i16] { self.broken.shaped.run_coords(self.run_index as usize) }
     #[inline] pub fn metrics(self) -> FontMetrics {
         self.broken.shaped.font_metrics[self.broken.shaped.runs[self.run_index as usize].metrics_index as usize]
