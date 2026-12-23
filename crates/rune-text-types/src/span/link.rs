@@ -99,6 +99,7 @@ impl Link {
 /// A link's look in one state, painted over its resting span style without reshaping. Unset
 /// parts keep the span's own.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct LinkPaint {
     #[doc(hidden)]
     pub color: Option<Color>,

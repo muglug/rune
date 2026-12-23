@@ -367,6 +367,23 @@ fn styled_strikethrough_copies_as_s_tag_and_exports_css_text_decoration() {
     assert!(line_html.contains("text-decoration-style:wavy;"), "{line_html}");
     assert!(line_html.contains("text-decoration-thickness:1.5px;"), "{line_html}");
     assert!(line_html.contains("text-underline-offset:2px"), "{line_html}");
+    // Only the wavy line stays whole in a browser too; the strikethrough has no say in it.
+    assert_eq!(line_html.matches("text-decoration-skip-ink:none").count(), 1, "{line_html}");
+
+    fn skipping(_: &(), _: &mut Cx<()>) -> El {
+        text("solid wavy plain").key("line")
+            .text_decoration(TextDecoration::underline(0..5))
+            .text_decoration(TextDecoration::underline(6..10).wavy().skip_ink(true))
+            .text_decoration(TextDecoration::underline(11..16).skip_ink(false))
+    }
+    let mut srt = Runtime::new((), skipping, (300.0, 100.0), Env::default());
+    srt.page_mode();
+    srt.frame(0.0);
+    let exported = srt.export_nodes();
+    let line_html = exported.iter().find(|n| n.path.ends_with("line")).expect("exported text").inner.as_str();
+    assert_eq!(line_html.matches("text-decoration-skip-ink:none").count(), 1, "{line_html}");
+    let whole = line_html.find("text-decoration-skip-ink:none").unwrap();
+    assert!(line_html.find("wavy</span>").unwrap() < whole && whole < line_html.find("plain</span>").unwrap(), "{line_html}");
 
     // Smoke-check full-frame CPU render does not fail with mixed solid/wavy/dashed quads.
     let px = render_cpu(&rt, 300, 100);

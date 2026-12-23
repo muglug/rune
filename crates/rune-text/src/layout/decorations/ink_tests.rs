@@ -162,7 +162,12 @@ fn decorations_can_opt_out_and_strikes_never_break() {
     assert_eq!(count(TextDecoration::underline(0..5)), (1, 2));
     assert_eq!(count(TextDecoration::underline(0..5).skip_ink(false)), (1, 1));
     assert_eq!(count(TextDecoration::underline(0..5).double()), (2, 4));
-    assert_eq!(count(TextDecoration::underline(0..5).wavy()), (1, 2));
+    assert_eq!(count(TextDecoration::underline(0..5).dotted()), (1, 2));
+    assert_eq!(count(TextDecoration::underline(0..5).dashed()), (1, 2));
+    // A wavy line is whole unless it asks to break, whichever is set first.
+    assert_eq!(count(TextDecoration::underline(0..5).wavy()), (1, 1));
+    assert_eq!(count(TextDecoration::underline(0..5).wavy().skip_ink(true)), (1, 2));
+    assert_eq!(count(TextDecoration::underline(0..5).skip_ink(true).wavy()), (1, 2));
     assert_eq!(count(TextDecoration::strikethrough(0..5)), (1, 1));
     // Clear of the ink, there is nothing to break for.
     assert_eq!(count(TextDecoration::underline(0..5).offset(14.0)), (1, 1));
