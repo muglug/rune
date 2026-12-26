@@ -1,0 +1,1 @@
+- **Paint: a frame that rebuilds nothing no longer treats a virtual list as unchanged when its slot is out of tree order (#11867).** `fill_fits` recorded virtual lists in the order it visits them, which is tree order once slots are stable, while the clean scan walks them by slot, so it could run past one. Debug builds panicked with "clean span own mismatch".

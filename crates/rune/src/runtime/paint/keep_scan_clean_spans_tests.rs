@@ -933,3 +933,53 @@ fn rest_and_trim_after_parking_memo_then_same_topo_commits_stay_in_sync() {
         }
     }
 }
+
+/// A virtual list mounted before an older one gets a later slot, so tree order isn't slot order.
+/// The clean scan has to stop at both all the same.
+#[test]
+fn clean_scan_stops_at_virtual_lists_whose_slots_are_out_of_tree_order() {
+    struct State {
+        both: bool,
+    }
+
+    fn list(key: &'static str) -> El {
+        col().key(key).w_full().growth(crate::GrowthSpec::default()).virtual_rows(
+            20,
+            10.0,
+            |_: &State, i| format!("row-{i}").into(),
+            |_: &State, i| text(format!("row {i}")),
+        )
+    }
+
+    fn view(s: &State, _: &mut Cx<State>) -> El {
+        let mut root = col().w_full().h_full();
+        if s.both {
+            root = root.child(list("newer"));
+        }
+        root.child(list("older"))
+    }
+
+    let mut rt = Runtime::new(State { both: false }, view, (300.0, 500.0), Env::new(true, 1.0));
+    rt.set_paint_keep_strict(true);
+    rt.frame(0.0);
+    rt.update(|s, tx| {
+        s.both = true;
+        tx.instant();
+    });
+    rt.frame(DT);
+    assert!(node_idx(&rt, "newer") > node_idx(&rt, "older"), "the premise: slots out of tree order");
+    // Lets what the new list set in motion finish.
+    for _ in 0..240 {
+        rt.frame(DT);
+    }
+    // The clean scan is for frames that rebuild nothing. A concurrent test can bump the
+    // process-wide epoch, so try a few.
+    let mut scanned = 0;
+    for step in 0..16 {
+        rt.core_mut().clear_idle_stamp_for_test();
+        rt.frame(DT);
+        scanned += u32::from(rt.core().paint.keep.or_init().last_clean_span_fast);
+        assert_eq!(rt.paint_keep_mismatches(), 0, "step={step}");
+    }
+    assert!(scanned > 0, "the premise: the clean scan ran");
+}
