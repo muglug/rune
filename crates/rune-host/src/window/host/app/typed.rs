@@ -196,6 +196,8 @@ impl<S: 'static> TypedWindowApp<S> {
         shared.menus.sync_app_menu_title(rt.core_mut());
         rt.core_mut().set_trackpad_momentum(shared_defaults.trackpad_momentum.unwrap_or(crate::runtime::NATIVE_TRACKPAD_MOMENTUM));
         rt.core_mut().set_host_trackpad_momentum(cfg!(target_os = "macos"));
+        #[cfg(target_os = "macos")]
+        rt.core_mut().set_host_macos(crate::platform::macos::major_version());
         let mut rt = match shared_state {
             Some(ss) => HostRuntime::from_owned_with_shared(rt, ss, waker.clone(), shared_defaults.clone()),
             None => HostRuntime::Owned(rt),

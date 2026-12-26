@@ -261,6 +261,10 @@ pub mod runtime {
             use crate::machine::{Attempt, Effects};
             #[allow(unused_imports)]
             pub use rune_runtime::runtime::scroll::trackpad::*;
+            #[path = "scroll/trackpad_glide_law_tests.rs"]
+            mod glide_law_tests;
+            #[path = "scroll/trackpad_glide_tests.rs"]
+            mod glide_tests;
             #[path = "scroll/trackpad_host_tests.rs"]
             mod host_tests;
             #[path = "scroll/trackpad_tests.rs"]

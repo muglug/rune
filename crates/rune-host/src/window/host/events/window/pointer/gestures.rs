@@ -15,6 +15,7 @@ impl Host {
         #[cfg(target_os = "macos")]
         {
             self.app.rt_mut().set_host_trackpad_momentum(true);
+            self.app.rt_mut().set_host_macos(crate::platform::macos::major_version());
             if matches!(delta, winit::event::MouseScrollDelta::PixelDelta(_))
                 && let Some(pacing) = &mut l.native.pacing
             {

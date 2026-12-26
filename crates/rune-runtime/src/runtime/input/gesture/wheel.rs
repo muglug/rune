@@ -306,6 +306,7 @@ impl RuntimeCore {
         has_vertical_run
             || self.wheel_target(ev.x, ev.y, dy, start).is_some()
             || self.has_vertical_wheel_edge_hook(ev.x, ev.y, dy, start)
+            || self.stretches_unheard(ev, phased, start)
             || self.scroll_chain_contained(ev.x, ev.y, false, start)
     }
 

@@ -192,6 +192,12 @@ impl<S: 'static> crate::App<S> {
     /// trackpad gestures scroll 1:1 clamped to each viewport's ends without rubber-banding or
     /// coasting while keeping springs and transitions enabled.
     ///
+    /// Pass `true` on macOS to stretch content past its ends and spring it back as the system's own
+    /// scroll views do. From macOS 27 on content also coasts by those views' law, which is shorter
+    /// than the momentum the system sends; before that it follows that momentum. In a browser on a
+    /// Mac, `true` stretches content of a canvas that is the whole page. With reduced motion
+    /// nothing stretches or bounces, and coasting stops at the ends.
+    ///
     /// Overlays added with [`Self::overlay`] (before or after this call) inherit this setting
     /// unless overridden with
     /// [`OverlaySpec::trackpad_momentum`](crate::OverlaySpec::trackpad_momentum).

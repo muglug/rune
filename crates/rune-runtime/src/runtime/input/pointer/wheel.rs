@@ -350,6 +350,8 @@ impl RuntimeCore {
         let (x, y) = self.locked_point(x, y);
         let phased = self.scroll.wheel_phased();
         let momentum = self.scroll.wheel_momentum();
+        let time = self.input_clock();
+        self.scroll.trackpad_mut().glide.hear(time);
         if dy != 0.0 {
             let ev = crate::WheelEvent::new(0.0, dy)
                 .at(x, y)

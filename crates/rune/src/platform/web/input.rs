@@ -109,6 +109,8 @@ extern "C" {
     pub(super) fn exit_pointer_lock(handle: &JsValue);
 }
 
+pub(super) fn is_mac_browser() -> bool { is_mac() }
+
 pub(super) fn configure_runtime_policies(rt: &mut crate::runtime::RuntimeCore) {
     rt.set_touch_hold_policy(web_math::web_touch_hold_policy(supports_live_touch_context_menu()));
     rt.set_autoscroll_enabled(web_math::web_autoscroll_enabled_from_hint(&navigator_platform_hint()));
