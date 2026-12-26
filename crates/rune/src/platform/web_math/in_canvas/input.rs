@@ -404,6 +404,7 @@ impl InCanvasManager {
         if !matches!(region, HitRegion::Content) {
             return Some((false, Some(true)));
         }
+        let unheard = self.unheard_trackpad;
         let slot = self.slots.get_mut(idx)?.as_mut()?;
         let content = slot.content();
         let lx = pos.0 - content[0];
@@ -411,6 +412,7 @@ impl InCanvasManager {
         let mut res = (false, None);
         slot.with_driver(&mut |rt, app| {
             let _ = rt.observe_pointer(app, lx, ly);
+            rt.set_unheard_trackpad(unheard);
             res = host_events::web_wheel(rt, input, document, fit_height);
         });
         Some(res)

@@ -8,6 +8,7 @@
 //! motion coasts with exponential deceleration (`SCROLL_DECAY`), overshoots and rebounds cleanly
 //! at list ends, and stops dead when the fingers rest before lifting or under reduced motion.
 
+#[doc(hidden)] pub mod glide;
 #[doc(hidden)] pub mod host;
 
 use super::*;
@@ -279,22 +280,28 @@ enum PanState {
     pan: PanState,
     host_momentum: bool,
     host: host::HostOverscroll,
+    /// Scrolling by the laws of newer macOS, instead of `host`'s.
+    #[doc(hidden)] pub glide: glide::Glide,
 }
 
 impl State {
     #[allow(non_upper_case_globals)]
-    #[doc(hidden)] pub const Idle: Self = Self { pan: PanState::Idle, host_momentum: false, host: host::HostOverscroll::IDLE };
+    #[doc(hidden)] pub const Idle: Self = Self { pan: PanState::Idle, host_momentum: false, host: host::HostOverscroll::IDLE, glide: glide::Glide::OFF };
 
     #[inline]
     #[doc(hidden)] pub fn panning(&self) -> Option<(NodeId, bool)> {
         match self.pan { PanState::Panning { id, horizontal, .. } => Some((id, horizontal)), _ => None }
     }
     #[inline] #[doc(hidden)] pub fn is_pan_idle(&self) -> bool { matches!(self.pan, PanState::Idle) }
-    #[inline] #[doc(hidden)] pub fn is_active(&self) -> bool { !matches!(self.pan, PanState::Idle) || self.host.is_active() }
+    #[inline] #[doc(hidden)] pub fn is_active(&self) -> bool { !matches!(self.pan, PanState::Idle) || self.host.is_active() || self.glide.is_active() }
     #[inline] #[doc(hidden)] pub fn host_momentum(&self) -> bool { self.host_momentum }
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     #[inline] #[doc(hidden)] pub fn set_host_momentum(&mut self, yes: bool) { self.host_momentum = yes; }
     #[inline] fn host(&self) -> &host::HostOverscroll { &self.host }
+    /// The viewport the fingers pan on this axis, on a host that reports them.
+    #[inline] fn panned(&self, horizontal: bool) -> Option<NodeId> {
+        if self.glide.on { self.glide.panning(horizontal) } else { self.host.active_pan(horizontal) }
+    }
     #[inline] fn host_mut(&mut self) -> &mut host::HostOverscroll { &mut self.host }
     #[inline]
     #[doc(hidden)] pub fn holds_viewport(&self, id: NodeId, horizontal: bool, touch: Option<scroll_touch::TouchScroll>) -> bool {
@@ -304,6 +311,8 @@ impl State {
             PanState::Idle => false,
         };
         synth || self.host.holds_viewport(id, horizontal, touch)
+            || self.glide.panning(horizontal) == Some(id)
+            || matches!(touch, Some(t) if !t.coasting() && t.id() == id && t.horizontal() == horizontal && matches!(t.curve(), scroll_touch::StretchCurve::Glide { .. }))
     }
 }
 
@@ -423,6 +432,10 @@ impl RuntimeCore {
     }
 
     #[doc(hidden)] pub fn trackpad_began(&mut self, now: f64) {
+        if self.glides() {
+            self.glide_began(self.input_clock());
+            return;
+        }
         if self.host_trackpad_momentum() {
             self.host_trackpad_began(self.input_clock(), self.scroll.wheel_momentum());
             return;
@@ -441,6 +454,10 @@ impl RuntimeCore {
     }
 
     #[doc(hidden)] pub fn trackpad_lost(&mut self) {
+        if self.glides() {
+            self.glide_lost();
+            return;
+        }
         if self.scroll.host_trackpad_momentum() {
             self.host_trackpad_lost();
             return;
@@ -456,6 +473,7 @@ impl RuntimeCore {
 
     /// Cancels an active trackpad pan, held catch, or coast/rebound (clamping overscroll).
     #[doc(hidden)] pub fn cancel_trackpad_pan_clamped(&mut self) {
+        self.cancel_glide_clamped();
         if self.scroll.host_trackpad_momentum() {
             self.cancel_host_trackpad_clamped();
         }
@@ -499,6 +517,7 @@ impl RuntimeCore {
                         crate::runtime::hooks::paint::settle_rigid(&mut self.paint, id);
                     }
                 }
+                self.scroll.trackpad_mut().glide.pressed();
                 let mut settled_ids = Vec::new();
                 for (&id, st) in &mut self.scroll.scrolls {
                     let mut settled = false;
@@ -581,6 +600,7 @@ impl RuntimeCore {
                     self.scroll.trackpad_mut().pan = PanState::Idle;
                 }
                 self.scroll.trackpad_mut().host_mut().on_interrupted(id, horizontal);
+                self.scroll.trackpad_mut().glide.interrupted(id, horizontal);
             }
         }
     }

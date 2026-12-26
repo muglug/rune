@@ -75,6 +75,17 @@ use geometry::{overlay_rect_on, overlay_rect_on_sized_with, rune_screen_id};
 use presence::Presence;
 use surface::{apply_window_color_space, occlusion_hidden};
 
+/// The running system's major version, as it tells this process: one built with an SDK older than
+/// 26 hears of an older system.
+#[doc(hidden)]
+pub fn major_version() -> u32 {
+    static MAJOR: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *MAJOR.get_or_init(|| {
+        let v = rune_objc::foundation::NSProcessInfo::process_info().operating_system_version();
+        u32::try_from(v.majorVersion).unwrap_or(0)
+    })
+}
+
 static PANEL_REATTACHED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// How many times an adopted panel has had to take its view back after something outside Rune

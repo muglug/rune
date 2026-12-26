@@ -456,6 +456,7 @@ impl Browser {
         }
         let cursor = crate::cursor::os::OsCursor::new();
         input::configure_runtime_policies(app.rt_mut());
+        app.rt_mut().set_unheard_trackpad(input::is_mac_browser() && !self.embedded && !document && !fit_height);
         let input = input::Bridge::new(
             &window.html_canvas().unwrap(),
             std::rc::Rc::downgrade(&self.running),

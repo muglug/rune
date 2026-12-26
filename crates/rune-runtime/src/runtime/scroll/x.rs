@@ -275,9 +275,9 @@ impl requests::ScrollTables {
     }
 
     #[inline]
-    #[doc(hidden)] pub fn wheel_began_at(&mut self, now: f64, queued: bool, pending: Option<Attempt>) {
+    #[doc(hidden)] pub fn wheel_began_at(&mut self, now: f64, queued: bool, pending: Option<Attempt>, may_coast: bool) {
         let active = !matches!(self.wheel_lock.owner(), WheelOwner::Unpicked { .. });
-        let os_momentum = !self.trackpad_momentum() || self.host_trackpad_momentum();
+        let os_momentum = may_coast && (!self.trackpad_momentum() || self.host_trackpad_momentum());
         self.wheel_lock
             .began(now, active, queued, pending, os_momentum);
     }
@@ -391,6 +391,7 @@ impl RuntimeCore {
         start: crate::runtime::gesture_dispatch::WheelStart, sub_detent: bool,
     ) {
         let (x, y) = (ev.x, ev.y);
+        if let Some(time) = ev.time { self.scroll.trackpad_mut().glide.hear(time); }
         if !ev.dx.is_finite() { ev.dx = 0.0; }
         if !ev.dy.is_finite() { ev.dy = 0.0; }
         let (dx, dy) = shift_scroll_delta(ev);
@@ -435,7 +436,7 @@ impl RuntimeCore {
         }
         if phased && self.uses_host_trackpad() {
             if ev.phase == crate::GesturePhase::Ended {
-                self.host_trackpad_ended(self.input_clock(), ev.cancelled, ev.momentum);
+                self.host_trackpad_ended(ev.time.unwrap_or_else(|| self.input_clock()), ev.cancelled, ev.momentum);
             } else if let Some((_, cancelled)) = deferred_end {
                 self.host_trackpad_ended(self.input_clock(), cancelled, ev.momentum);
             }
@@ -465,7 +466,9 @@ impl RuntimeCore {
         else {
             return;
         };
-        if horizontal {
+        if self.is_unheard_wheel(ev, phased) {
+            self.unheard_wheel(gesture, ev, horizontal, [dx, dy], start);
+        } else if horizontal {
             if dx != 0.0 {
                 self.wheel_x(gesture, x, y, dx, ev.notch, ev.momentum, phased, start, sub_detent.then(|| ev.ticks_x.filter(|&t| t != 0.0).or(ev.ticks)).flatten());
             }
@@ -556,7 +559,9 @@ impl RuntimeCore {
         // A delta queued for `on_wheel` handlers hasn't picked who has the gesture yet.
         let queued = self.wheel_queued(Some(gesture));
         let pending = self.wheel_pending();
-        self.scroll.wheel_began_at(now, queued, pending);
+        // Fingers can be back within `MOMENTUM_GAP`, but not as fast as the system starts to coast.
+        let may_coast = !self.glides() || self.scroll.trackpad_state().glide.is_prompt(self.input_clock()) != Some(false);
+        self.scroll.wheel_began_at(now, queued, pending, may_coast);
         if self.scroll.trackpad_momentum() {
             self.trackpad_began(now);
         }

@@ -332,6 +332,10 @@ impl RuntimeCore {
     }
 
     #[doc(hidden)] pub fn host_trackpad_ended(&mut self, now: f64, cancelled: bool, momentum: bool) {
+        if self.glides() {
+            self.glide_ended(now, cancelled);
+            return;
+        }
         let state = *self.scroll.trackpad_state().host();
         if momentum {
             if matches!(state, HostOverscroll::Momentum { .. } | HostOverscroll::MomentumAnimated { .. }) {
@@ -451,9 +455,60 @@ impl RuntimeCore {
     fn latched_host_pan(&self, horizontal: bool) -> Option<NodeId> {
         self.scroll
             .trackpad_state()
-            .host()
-            .active_pan(horizontal)
+            .panned(horizontal)
             .filter(|&id| self.tree.slot_of_id(id).is_some_and(|i| self.is_scroll_viewport(i, horizontal)))
+    }
+
+    /// The vertical viewport a finger or momentum delta scrolls, and whether it continues the run:
+    /// the one the fingers pan, else the innermost with room, else the innermost, to stretch.
+    #[doc(hidden)] pub fn host_pan_target_y(
+        &mut self,
+        x: f32,
+        y: f32,
+        dy: f32,
+        mods: crate::Mods,
+        momentum: bool,
+        start: crate::runtime::gesture_dispatch::WheelStart,
+    ) -> Option<(NodeId, bool)> {
+        if let Some(id) = (!momentum).then(|| self.latched_host_pan(false)).flatten() {
+            return Some((id, true));
+        }
+        let now = self.now_clock();
+        let picked = self
+            .scroll
+            .wheel_vertical_run(now, x, y, dy, mods, true)
+            .filter(|&id| self.tree.slot_of_id(id).is_some_and(|i| self.is_scroll_viewport(i, false)))
+            .map(|id| (id, true))
+            .or_else(|| self.wheel_target(x, y, dy, start).map(|id| (id, false)))
+            .or_else(|| self.scroll_at_axis_from(x, y, false, start).map(|id| (id, false)));
+        if picked.is_none() {
+            self.scroll.end_wheel_vertical();
+        }
+        picked
+    }
+
+    /// As [`Self::host_pan_target_y`], for the horizontal viewport `gesture` latched.
+    #[doc(hidden)] pub fn host_pan_target_x(
+        &self,
+        gesture: Attempt,
+        x: f32,
+        y: f32,
+        momentum: bool,
+        start: crate::runtime::gesture_dispatch::WheelStart,
+    ) -> Option<NodeId> {
+        let latched_owner = match self.scroll.wheel_owner_of(gesture) {
+            Some(scroll_x::WheelOwner::Horizontal(id))
+                if self.tree.slot_of_id(*id).is_some_and(|i| self.is_scroll_viewport(i, true)) =>
+            {
+                Some(*id)
+            }
+            _ => None,
+        };
+        (!momentum)
+            .then(|| self.latched_host_pan(true))
+            .flatten()
+            .or(latched_owner)
+            .or_else(|| self.scroll_at_axis_from(x, y, true, start))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -469,6 +524,9 @@ impl RuntimeCore {
         if !x.is_finite() || !y.is_finite() || !dy.is_finite() {
             return true;
         }
+        if self.glides() {
+            return self.glide_wheel_y(x, y, dy, mods, momentum, start);
+        }
         if self.reduced_motion || self.settled {
             self.cancel_host_trackpad_clamped();
             return false;
@@ -481,23 +539,7 @@ impl RuntimeCore {
         if !now.is_finite() || !input_now.is_finite() {
             return true;
         }
-        let (id, held) = if let Some(id) = (!momentum).then(|| self.latched_host_pan(false)).flatten() {
-            (id, true)
-        } else {
-            let run = self
-                .scroll
-                .wheel_vertical_run(now, x, y, dy, mods, true)
-                .filter(|&id| self.tree.slot_of_id(id).is_some_and(|i| self.is_scroll_viewport(i, false)));
-            let Some((id, held)) = run
-                .map(|id| (id, true))
-                .or_else(|| self.wheel_target(x, y, dy, start).map(|id| (id, false)))
-                .or_else(|| self.scroll_at_axis_from(x, y, false, start).map(|id| (id, false)))
-            else {
-                self.scroll.end_wheel_vertical();
-                return true;
-            };
-            (id, held)
-        };
+        let Some((id, held)) = self.host_pan_target_y(x, y, dy, mods, momentum, start) else { return true };
         self.cancel_glide_reveal_for(id);
         let stick = self.tree.slot_of_id(id).and_then(|i| self.tree.node(i).scroll).is_some_and(|s| s.stick_bottom);
         let allow_rubber = self.allows_rubber_band(id, false);
@@ -564,6 +606,9 @@ impl RuntimeCore {
         if !x.is_finite() || !y.is_finite() || !dx.is_finite() {
             return true;
         }
+        if self.glides() {
+            return self.glide_wheel_x(gesture, x, y, dx, momentum, start);
+        }
         if self.reduced_motion || self.settled {
             self.cancel_host_trackpad_clamped();
             return false;
@@ -576,22 +621,7 @@ impl RuntimeCore {
         if !now.is_finite() || !input_now.is_finite() {
             return true;
         }
-        let latched_owner = match self.scroll.wheel_owner_of(gesture) {
-            Some(scroll_x::WheelOwner::Horizontal(id))
-                if self.tree.slot_of_id(*id).is_some_and(|i| self.is_scroll_viewport(i, true)) =>
-            {
-                Some(*id)
-            }
-            _ => None,
-        };
-        let Some(id) = (!momentum)
-            .then(|| self.latched_host_pan(true))
-            .flatten()
-            .or(latched_owner)
-            .or_else(|| self.scroll_at_axis_from(x, y, true, start))
-        else {
-            return true;
-        };
+        let Some(id) = self.host_pan_target_x(gesture, x, y, momentum, start) else { return true };
         let allow_rubber = self.allows_rubber_band(id, true);
         let track_hand = self.tracks_hand_scroll_hover();
         self.prepare_host_target(id, true, momentum);

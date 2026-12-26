@@ -576,6 +576,7 @@ impl Running {
                     points,
                     wheel_meta,
                 );
+                self.in_canvas.manager.unheard_trackpad = self.app.rt().unheard_trackpad();
                 let (redraw, used) = self.in_canvas.manager.mouse_wheel(wheel, self.input.document, self.input.fit_height)?;
                 if let Some(used) = used {
                     input::sync_wheel(&self.input.handle, used);

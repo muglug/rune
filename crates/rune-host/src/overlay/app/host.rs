@@ -236,6 +236,8 @@ fn prepare_overlay_runtime(
 fn configure_overlay_runtime_core(core: &mut RuntimeCore, name: &'static str, has_compositor: bool) {
     core.set_window_key(Some(name));
     core.set_host_trackpad_momentum(cfg!(target_os = "macos"));
+    #[cfg(target_os = "macos")]
+    core.set_host_macos(crate::platform::macos::major_version());
     core.track_marks = has_compositor;
 }
 

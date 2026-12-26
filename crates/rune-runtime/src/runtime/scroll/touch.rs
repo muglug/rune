@@ -1,7 +1,10 @@
 //! Touch scrolling: a finger pans the scroll viewport under it, rubber-bands past its ends,
 //! and flings it on with momentum, on every platform that reports touches (`runtime/input/touch.rs`
 //! turns touches into presses, drags and these pans).
+#[doc(hidden)] pub mod curve;
+
 use super::*;
+#[doc(hidden)] pub use curve::StretchCurve;
 use crate::machine::Effects;
 use crate::runtime::scroll_mode::{self as mode, Event as ModeEvent};
 
@@ -117,62 +120,8 @@ fn non_finite_unbanded(value: f64, hi: f64) -> f64 {
     edge + pulled.signum() * over
 }
 
-/// Elastic overscroll stretch curve and edge-return spring parameters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[doc(hidden)] pub enum StretchCurve {
-    /// Touch and Linux/BSD synthesized trackpad rubber-band (`RUBBER_COEFF` / `RUBBER_DIM`).
-    #[default]
-    Touch,
-    /// Host-momentum desktop trackpad (macOS AppKit) elastic stretch (`over / 20.0`).
-    HostTrackpad,
-}
-
-impl StretchCurve {
-    /// Applies this curve to raw target offset `to` against `[0.0, max]`.
-    #[inline]
-    #[doc(hidden)] pub fn stretch(self, to: f64, max: f64) -> f64 {
-        match self {
-            Self::Touch => rubber_band(to, max),
-            Self::HostTrackpad => {
-                let hi = clamp_max(max);
-                if !to.is_finite() {
-                    return non_finite_stretched(to, hi);
-                }
-                let edge = to.clamp(0.0, hi);
-                edge + (to - edge) / HOST_TRACKPAD_STRETCH_DIV
-            }
-        }
-    }
-
-    /// Inverse of [`Self::stretch`], recovering the unbanded raw target offset from `offset`.
-    #[inline]
-    #[doc(hidden)] pub fn inv_stretch(self, offset: f64, max: f64) -> f64 {
-        match self {
-            Self::Touch => inv_rubber_band(offset, max),
-            Self::HostTrackpad => {
-                let hi = clamp_max(max);
-                if !offset.is_finite() {
-                    return non_finite_unbanded(offset, hi);
-                }
-                let edge = offset.clamp(0.0, hi);
-                let pulled = offset - edge;
-                if pulled == 0.0 { offset } else { edge + pulled * HOST_TRACKPAD_STRETCH_DIV }
-            }
-        }
-    }
-
-    /// Natural angular frequency `omega` (rad/s) for [`rebound_with`].
-    #[inline]
-    #[doc(hidden)] pub const fn rebound_omega(self) -> f64 {
-        match self {
-            Self::Touch => TOUCH_REBOUND_OMEGA,
-            Self::HostTrackpad => HOST_REBOUND_OMEGA,
-        }
-    }
-}
-
 /// How an active [`TouchScroll`] owns a viewport axis during a virtual-list anchor shift.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[doc(hidden)] pub enum TouchHold {
     /// No touch or phased trackpad pan owns this viewport and axis.
     None,
@@ -667,6 +616,7 @@ impl RuntimeCore {
                 TouchEffect::Hold { id, horizontal, overflow } => {
                     if self.is_touch_viewport_hidden(id) { continue; }
                     let curve = self.pointer.touch_scroll().map_or(StretchCurve::Touch, TouchScroll::curve);
+                    let is_unheard = matches!(curve, StretchCurve::Glide { .. }) && self.step_unheard_hold();
                     let allow_rubber = self.allows_rubber_band(id, horizontal);
                     let trackpad_hold = self.scroll.trackpad_state().holds_viewport(id, horizontal, self.pointer.touch_scroll());
                     let correction = {
@@ -694,11 +644,15 @@ impl RuntimeCore {
                     if correction.is_finite() && correction.abs() > 1e-6 {
                         self.step_touch(TouchEvent::AnchorShift { id, horizontal, delta: correction });
                     }
-                    active = Some(false);
+                    active = Some(is_unheard);
                 }
                 TouchEffect::Coast { id, horizontal, overflow, dt, touch_origin } => {
                     if self.is_touch_viewport_hidden(id) { continue; }
                     let curve = self.pointer.touch_scroll().map_or(StretchCurve::Touch, TouchScroll::curve);
+                    if let StretchCurve::Glide { elastic, .. } = curve {
+                        active = Some(self.step_glide(id, horizontal, clamp_max(overflow), f64::from(dt), elastic));
+                        continue;
+                    }
                     let allow_rubber = self.allows_rubber_band(id, horizontal);
                     let (track_hand, now) = (self.tracks_hand_scroll_hover(), self.clock);
                     let (moving, hand_stepped) = 'coast: {
@@ -742,7 +696,7 @@ impl RuntimeCore {
                                 (*offset, v) = rebound_with(*offset, v, edge, dt, curve.rebound_omega());
                                 let disp = *offset - edge;
                                 let settled = match curve {
-                                    StretchCurve::Touch => disp.abs() < 0.1 && v.abs() < 1.0,
+                                    StretchCurve::Touch | StretchCurve::Glide { .. } => disp.abs() < 0.1 && v.abs() < 1.0,
                                     StretchCurve::HostTrackpad => {
                                         (prev_disp != 0.0 && prev_disp * disp <= 0.0)
                                             || (disp.abs() < 0.1

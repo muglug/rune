@@ -53,6 +53,8 @@ pub(crate) struct InCanvasManager {
     pub(super) dark: bool,
     pub(super) host_focused: bool,
     pub(super) last_pointer: Option<(f32, f32)>,
+    /// Whether the canvas's own viewports stretch as the browser's trackpad pulls them.
+    pub(crate) unheard_trackpad: bool,
     pub(super) cascade: u32,
     pub(super) dirty_composite: bool,
     pub(super) had_visible_last_draw: bool,
@@ -102,6 +104,7 @@ impl InCanvasManager {
             dark,
             host_focused: true,
             last_pointer: None,
+            unheard_trackpad: false,
             cascade: 0,
             dirty_composite: false,
             had_visible_last_draw: false,
