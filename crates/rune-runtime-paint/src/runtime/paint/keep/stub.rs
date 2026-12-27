@@ -234,6 +234,7 @@ impl UploadPrefixTracker {
 }
 
 impl PaintKeep {
+    #[doc(hidden)] pub fn for_runtime() -> Self { Self::default() }
     #[inline(always)]
     #[doc(hidden)] pub fn prev_hit_geom(&self) -> PrevHitGeom<'_> {
         PrevHitGeom {

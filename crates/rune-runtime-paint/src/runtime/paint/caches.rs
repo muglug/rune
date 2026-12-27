@@ -122,7 +122,7 @@ impl_paint_slot!(
     StaticScalesBox(HashMap<NodeId, ScaleSettle>),
     HashMap::default()
 );
-impl_paint_slot!(PaintKeepSlot, PaintKeepBox(PaintKeep), PaintKeep::default());
+impl_paint_slot!(PaintKeepSlot, PaintKeepBox(PaintKeep), PaintKeep::for_runtime());
 impl_paint_slot!(
     NodeCachesSlot,
     NodeCachesBox(HashMap<NodeId, NodeCache>),
@@ -232,28 +232,32 @@ impl PaintStateCachesExt for PaintState {
         self.keep.get().map_or(0, |keep| keep.last_kept)
     }
 
-    /// Debug builds: copy kept subtrees instead of repainting them for the self-check. No-op in release.
+    /// Debug builds: copy kept subtrees (`true`, the default outside Rune's own tests) or repaint
+    /// them for the self-check (`false`). No-op in release.
     #[inline]
     #[cfg_attr(not(debug_assertions), allow(unused_variables))]
     fn set_paint_keep_copies(&mut self, copies: bool) {
         #[cfg(debug_assertions)]
         {
-            if copies {
-                self.keep.or_insert().force_copy = true;
-            } else if let Some(keep) = self.keep.get_mut() {
-                keep.force_copy = false;
-            }
+            self.keep.or_insert().force_copy = copies;
         }
     }
 
-    /// Debug builds: opt into panicking on any `PaintKeep` self-check mismatch. No-op in release.
+    /// Debug builds: opt into the `PaintKeep` self-check and panicking on any mismatch. `false`
+    /// stops the panics, not the check. No-op in release.
     #[inline]
     #[cfg_attr(not(debug_assertions), allow(unused_variables))]
     fn set_paint_keep_strict(&mut self, strict: bool) {
         #[cfg(debug_assertions)]
         {
             if strict {
-                self.keep.or_insert().strict_check = true;
+                let keep = self.keep.or_insert();
+                keep.strict_check = true;
+                // Leaves the copy mode alone where checking is the default: a runtime that copies
+                // there asked to.
+                if PaintKeep::for_runtime().force_copy {
+                    keep.force_copy = false;
+                }
             } else if let Some(keep) = self.keep.get_mut() {
                 keep.strict_check = false;
             }

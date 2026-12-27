@@ -17,7 +17,22 @@ pub(super) use inh_remap::{parent_inh_is_identity, sync_own_inh_range};
     strict_check || env == Some("1") || (is_test && env != Some("0"))
 }
 
+/// Debug builds: whether a runtime starts out copying kept subtrees, as release builds always do,
+/// rather than repainting them for the self-check. Setting `RUNE_PAINT_KEEP_STRICT` to anything
+/// asks for the check, and Rune's own tests always run it.
+#[cfg(debug_assertions)]
+#[doc(hidden)] pub fn copies_by_default(is_test: bool, env: Option<&str>) -> bool { !is_test && env.is_none() }
+
 impl PaintKeep {
+    /// A runtime's paint keep. Debug builds start in the mode [`copies_by_default`] gives.
+    #[doc(hidden)] pub fn for_runtime() -> Self {
+        Self {
+            #[cfg(debug_assertions)]
+            force_copy: copies_by_default(cfg!(any(test, feature = "test-helpers")), cold::strict_env()),
+            ..Self::default()
+        }
+    }
+
     /// Debug builds: records a self-check mismatch, writes the diagnostic to stderr, and panics
     /// when strict mode is active. Cold path: healthy debug frames never call this, and release
     /// builds compile it out.

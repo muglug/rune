@@ -114,12 +114,13 @@ impl<S: 'static> Runtime<S> {
     #[inline(always)]
     pub fn is_strict_keys(&self) -> bool { self.core().is_strict_keys() }
 
-    /// Debug builds: opt into panicking when `PaintKeep`'s self-check detects that a copied
-    /// subtree would differ from a fresh paint (unshifted or scroll-shifted).
+    /// Debug builds: opt into `PaintKeep`'s self-check, which repaints every kept subtree, and into
+    /// panicking when a copy would differ from the fresh paint (unshifted or scroll-shifted).
     ///
-    /// Off by default in downstream debug runs (which log the mismatch to stderr and paint fresh);
-    /// set `RUNE_PAINT_KEEP_STRICT=1` or call this method in tests to fail fast. No-op in release
-    /// builds.
+    /// Off by default in downstream debug runs, which copy kept subtrees as release builds do; set
+    /// `RUNE_PAINT_KEEP_STRICT=1` or call this method in tests to fail fast. `RUNE_PAINT_KEEP_STRICT=0`
+    /// runs the check but only logs a mismatch to stderr. `false` stops this runtime's panics and
+    /// leaves the check on. No-op in release builds.
     ///
     /// ```
     /// use rune::{Env, Runtime, el};
@@ -132,13 +133,12 @@ impl<S: 'static> Runtime<S> {
     #[inline(always)]
     pub fn set_paint_keep_strict(&mut self, strict: bool) { self.core_mut().paint.set_paint_keep_strict(strict); }
 
-    /// Debug builds: copy kept subtrees from the previous frame, matching release builds, instead
-    /// of repainting every kept node to run the self-check (the debug default).
+    /// Debug builds: whether to copy kept subtrees from the previous frame, matching release builds
+    /// (`true`, the default), or repaint every kept node to run the self-check (`false`).
     ///
-    /// Intended for downstream headless test suites that want release-like paint cost and frames;
-    /// the self-check is skipped while enabled, so keep a separate pass with it off (optionally
-    /// with `RUNE_PAINT_KEEP_STRICT=1` or [`Self::set_paint_keep_strict`]). No-op in release
-    /// builds.
+    /// Copying skips the self-check, so an app's test suite should have a regular run with
+    /// `RUNE_PAINT_KEEP_STRICT=1`, which makes checking the default and panics on a mismatch. This
+    /// method overrides that variable for one runtime. No-op in release builds.
     ///
     /// ```
     /// use rune::{Env, Runtime, el};
@@ -153,7 +153,8 @@ impl<S: 'static> Runtime<S> {
     pub fn set_paint_keep_copies(&mut self, copies: bool) { self.core_mut().paint.set_paint_keep_copies(copies); }
 
     /// Debug builds: total `PaintKeep` self-check mismatches observed on this runtime across both
-    /// unshifted and scroll-shifted copies. Always `0` in release builds.
+    /// unshifted and scroll-shifted copies. Always `0` while copying (the default; see
+    /// [`Self::set_paint_keep_copies`]) and in release builds.
     #[inline(always)]
     pub fn paint_keep_mismatches(&self) -> usize { self.core().paint.keep_check_mismatches() }
 

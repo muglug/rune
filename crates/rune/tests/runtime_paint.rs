@@ -328,7 +328,7 @@ pub mod runtime {
         pub mod keep {
             #[cfg(debug_assertions)]
             #[allow(unused_imports)]
-            use self::copy::should_panic_on_mismatch;
+            use self::copy::{copies_by_default, should_panic_on_mismatch};
             #[allow(unused_imports)]
             use self::layout_shift::swap_twin;
             #[allow(unused_imports)]

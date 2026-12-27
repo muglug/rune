@@ -328,6 +328,28 @@ fn held_header_after_dropping_sticky_never_copies_stale_paint() {
 
 #[cfg(debug_assertions)]
 #[test]
+fn debug_builds_copy_by_default_outside_runes_own_tests() {
+    // Downstream debug builds copy as release builds do, unless the environment asks for the check.
+    assert!(copies_by_default(false, None));
+    assert!(!copies_by_default(false, Some("1")));
+    assert!(!copies_by_default(false, Some("0")));
+
+    // Rune's own tests always check.
+    assert!(!copies_by_default(true, None));
+    assert!(!copies_by_default(true, Some("0")));
+    let mut rt = Runtime::new((), |_: &(), _| el(), (200.0, 120.0), Env::new(true, 1.0));
+    assert!(!rt.core().paint.keep.or_init().force_copy);
+
+    // A runtime that asked to copy keeps copying when it also turns strict mode on.
+    rt.set_paint_keep_copies(true);
+    rt.set_paint_keep_strict(true);
+    assert!(rt.core().paint.keep.or_init().force_copy);
+    rt.set_paint_keep_copies(false);
+    assert!(!rt.core().paint.keep.or_init().force_copy);
+}
+
+#[cfg(debug_assertions)]
+#[test]
 fn record_mismatch_counts_both_plain_and_scroll_and_enforces_strict_policy() {
     // Downstream debug builds (is_test = false) must never panic by default.
     assert!(!should_panic_on_mismatch(false, false, None));
