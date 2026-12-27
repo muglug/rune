@@ -298,7 +298,8 @@ impl PaintRec {
     #[cfg(debug_assertions)] #[doc(hidden)] pub verify_shift: Vec<Option<shift::ShiftPlan>>,
     #[cfg(debug_assertions)] verify_layout_shift: Vec<Option<layout_shift::LayoutShiftPlan>>,
     #[cfg(debug_assertions)] #[doc(hidden)] pub verify_span: (usize, usize),
-    /// Debug/tests: execute actual keep copies instead of the verify pass (`Runtime::set_paint_keep_copies`).
+    /// Debug/tests: execute actual keep copies instead of the verify pass (`Runtime::set_paint_keep_copies`,
+    /// `copy::copies_by_default`).
     #[cfg(any(any(test, feature = "test-helpers"), debug_assertions))]
     #[doc(hidden)] pub force_copy: bool,
     /// Tests: nodes copied (or verified as copyable) in the last paint.

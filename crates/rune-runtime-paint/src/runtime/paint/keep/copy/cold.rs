@@ -17,6 +17,12 @@ pub(super) struct BeginOffArgs {
     pub(super) retry_stamp_ok: bool, pub(super) was_off_once: bool, pub(super) recording: bool,
 }
 
+#[cfg(debug_assertions)]
+pub(super) fn strict_env() -> Option<&'static str> {
+    static STRICT_ENV: std::sync::OnceLock<Option<Box<str>>> = std::sync::OnceLock::new();
+    STRICT_ENV.get_or_init(|| rune_core::env::var("RUNE_PAINT_KEEP_STRICT").map(String::into_boxed_str)).as_deref()
+}
+
 #[cfg(debug_assertions)] #[cold] #[inline(never)]
 pub(super) fn record_mismatch(k: &mut PaintKeep, shifted: bool, path: &str, differ: &[&str]) {
     if shifted { k.verify_mismatches += 1; } else { k.check_mismatches += 1; }
@@ -26,11 +32,7 @@ pub(super) fn record_mismatch(k: &mut PaintKeep, shifted: bool, path: &str, diff
     #[cfg(any(test, feature = "test-helpers"))] let allowed = k.allow_check_mismatch;
     #[cfg(not(any(test, feature = "test-helpers")))] let allowed = false;
     if !allowed {
-        static STRICT_ENV: std::sync::OnceLock<Option<Box<str>>> = std::sync::OnceLock::new();
-        let env = STRICT_ENV
-            .get_or_init(|| rune_core::env::var("RUNE_PAINT_KEEP_STRICT").map(String::into_boxed_str))
-            .as_deref();
-        if super::should_panic_on_mismatch(k.strict_check, cfg!(any(test, feature = "test-helpers")), env) {
+        if super::should_panic_on_mismatch(k.strict_check, cfg!(any(test, feature = "test-helpers")), strict_env()) {
             panic!("rune: paint keep{kind}: {path} would have copied what differs: {joined} (set RUNE_PAINT_KEEP_STRICT=1 to panic)");
         }
     }
